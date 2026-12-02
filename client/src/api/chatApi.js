@@ -1,6 +1,7 @@
 import axios from "axios";
+import { apiUrl } from "./config";
 
-const API = `${import.meta.env.VITE_API_URL}/api/chat`;
+const API = apiUrl("/api/chat");
 
 export const getConversation = (
   userId,

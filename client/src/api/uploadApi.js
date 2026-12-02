@@ -1,6 +1,5 @@
 import axios from "axios";
-
-const API_ROOT = import.meta.env.VITE_API_URL || "http://localhost:5000";
+import { apiUrl } from "./config";
 const MIME_BY_EXTENSION = {
   bmp: "image/bmp",
   doc: "application/msword",
@@ -73,7 +72,7 @@ export const uploadUserFiles = async ({
   const sendOne = async (index) => {
     const { file, contentType } = uploads[index];
     try {
-      const response = await axios.post(`${API_ROOT}/api/uploads`, file, {
+      const response = await axios.post(apiUrl("/api/uploads"), file, {
         headers: {
           Authorization: `Bearer ${token}`,
           "Content-Type": "application/octet-stream",

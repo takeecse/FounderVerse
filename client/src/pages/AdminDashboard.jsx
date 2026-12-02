@@ -512,7 +512,8 @@ function AdminDashboard() {
                       <AttachmentLink
                         key={attachment._id || attachment.url}
                         attachment={attachment}
-                        className="btn btn-secondary text-sm"
+                        showImage
+                        className="block max-w-52 rounded-lg border border-white/10 p-2"
                       >
                         <FaFileLines />
                       </AttachmentLink>

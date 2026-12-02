@@ -1,6 +1,7 @@
 import { io } from "socket.io-client";
+import { API_BASE_URL } from "./api/config";
 
-const socket = io(import.meta.env.VITE_API_URL, {
+const socket = io(API_BASE_URL || window.location.origin, {
   autoConnect: false,
   reconnection: true,
   reconnectionAttempts: Infinity,

@@ -1,7 +1,8 @@
 import axios from "axios";
+import { apiUrl } from "./config";
 import { uploadUserFiles } from "./uploadApi";
 
-const API = `${import.meta.env.VITE_API_URL}/api/verification`;
+const API = apiUrl("/api/verification");
 const ALLOWED_TYPES = new Set([
   "image/jpeg",
   "image/png",

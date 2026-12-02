@@ -1,3 +1,4 @@
+import { lazy, Suspense, useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { motion } from "framer-motion";
 import {
@@ -8,8 +9,10 @@ import {
   FaRocket,
   FaUsers,
 } from "react-icons/fa6";
-import Hero3D from "./Hero3D";
 import { isAuthenticated } from "../utils/session";
+import { isLowPerformanceDevice } from "../utils/performance";
+
+const Hero3D = lazy(() => import("./Hero3D"));
 
 const signals = [
   {
@@ -30,15 +33,41 @@ const signals = [
 ];
 
 function Hero() {
+  const [show3D, setShow3D] = useState(false);
   const startTarget = isAuthenticated()
     ? "/dashboard"
     : "/register";
 
+  useEffect(() => {
+    if (isLowPerformanceDevice()) return undefined;
+
+    let timeoutId;
+    let idleId;
+    const startScene = () => setShow3D(true);
+
+    if (typeof window.requestIdleCallback === "function") {
+      idleId = window.requestIdleCallback(startScene, { timeout: 1600 });
+    } else {
+      timeoutId = window.setTimeout(startScene, 650);
+    }
+
+    return () => {
+      if (idleId !== undefined && typeof window.cancelIdleCallback === "function") {
+        window.cancelIdleCallback(idleId);
+      }
+      if (timeoutId !== undefined) window.clearTimeout(timeoutId);
+    };
+  }, []);
+
   return (
     <>
       <section className="relative min-h-[calc(100vh-92px)] overflow-hidden bg-black">
-        <div className="pointer-events-none absolute inset-0 opacity-100">
-          <Hero3D />
+        <div className="hero-static-visual pointer-events-none absolute inset-0" aria-hidden="true">
+          {show3D && (
+            <Suspense fallback={null}>
+              <Hero3D />
+            </Suspense>
+          )}
         </div>
         <div className="pointer-events-none absolute inset-0 bg-[linear-gradient(90deg,rgba(0,0,0,0.98),rgba(0,0,0,0.78)_38%,rgba(0,0,0,0.16)_68%,rgba(0,0,0,0.7))]" />
         <div className="pointer-events-none absolute inset-0 bg-[linear-gradient(180deg,rgba(0,0,0,0.08),rgba(0,0,0,0.72))]" />

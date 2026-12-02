@@ -1,7 +1,8 @@
 import axios from "axios";
+import { apiUrl } from "./config";
 import { uploadUserFiles } from "./uploadApi";
 
-const API = `${import.meta.env.VITE_API_URL}/api/posts`;
+const API = apiUrl("/api/posts");
 const MAX_IMAGES = 4;
 const ALLOWED_IMAGE_TYPES = new Set([
   "image/jpeg",
@@ -41,6 +42,11 @@ export const getFeedPosts = (exclude = [], {
     headers: localStorage.getItem("token") ? authHeaders() : {},
   });
 
+export const getPostById = (postId) =>
+  axios.get(`${API}/${postId}`, {
+    headers: localStorage.getItem("token") ? authHeaders() : {},
+  });
+
 export const getUserPosts = (userId, exclude = []) =>
   axios.get(`${API}/user/${userId}`, {
     params: { limit: 10, ...excludeParams(exclude) },
@@ -62,8 +68,14 @@ export const createPost = async (payload, files = [], onProgress) => {
 export const togglePostReaction = (postId, reaction) =>
   axios.put(`${API}/${postId}/reaction`, { reaction }, { headers: authHeaders() });
 
-export const getPostComments = (postId, page = 1) =>
-  axios.get(`${API}/${postId}/comments`, { params: { page, limit: 20 } });
+export const getPostComments = (postId, page = 1, sort = "recommended") =>
+  axios.get(`${API}/${postId}/comments`, {
+    params: { page, limit: 5, sort },
+    headers: localStorage.getItem("token") ? authHeaders() : {},
+  });
 
-export const addPostComment = (postId, message) =>
-  axios.post(`${API}/${postId}/comments`, { message }, { headers: authHeaders() });
+export const addPostComment = (postId, message, parentCommentId = "") =>
+  axios.post(`${API}/${postId}/comments`, { message, parentCommentId }, { headers: authHeaders() });
+
+export const toggleCommentReaction = (postId, commentId) =>
+  axios.put(`${API}/${postId}/comments/${commentId}/reaction`, {}, { headers: authHeaders() });

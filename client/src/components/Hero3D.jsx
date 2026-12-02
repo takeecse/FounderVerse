@@ -1376,8 +1376,8 @@ function Hero3D() {
     <Canvas
       className="h-full w-full"
       camera={{ position: [0, 0.08, 6.15], fov: 42 }}
-      dpr={[1, 2]}
-      gl={{ antialias: true, alpha: true }}
+      dpr={[1, 1.25]}
+      gl={{ antialias: false, alpha: true, powerPreference: "high-performance" }}
     >
       <HeroScene />
     </Canvas>

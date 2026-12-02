@@ -1,6 +1,7 @@
 import axios from "axios";
+import { apiUrl } from "./config";
 
-const API = `${import.meta.env.VITE_API_URL}/api/notifications`;
+const API = apiUrl("/api/notifications");
 
 export const getNotifications = () => {
   const token = localStorage.getItem("token");

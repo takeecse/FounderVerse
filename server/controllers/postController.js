@@ -2,6 +2,7 @@ const mongoose = require("mongoose");
 const Post = require("../models/Post");
 const PostReaction = require("../models/PostReaction");
 const PostComment = require("../models/PostComment");
+const PostCommentReaction = require("../models/PostCommentReaction");
 const Startup = require("../models/Startup");
 const User = require("../models/User");
 const { canManageStartup } = require("../utils/startupAccess");
@@ -222,7 +223,6 @@ const loadPostCards = async (ids, req) => {
   });
   const commentsByPost = new Map(commentCounts.map((item) => [item._id.toString(), item.count]));
   const viewerReactionByPost = new Map(viewerReactions.map((item) => [item.post.toString(), item.reaction]));
-
   return ids
     .map((id) => postById.get(id.toString()))
     .filter(Boolean)
@@ -282,6 +282,41 @@ const getFeed = async (req, res) => {
     });
   } catch (error) {
     res.status(500).json({ message: error.message });
+  }
+};
+
+const getPostById = async (req, res) => {
+  try {
+    const { id } = req.params;
+    if (!mongoose.Types.ObjectId.isValid(id)) {
+      return res.status(400).json({ message: "Invalid post" });
+    }
+
+    const post = await Post.findById(id).select("_id author startup").lean();
+    if (!post) return res.status(404).json({ message: "Post not found" });
+
+    const [activeAuthor, visibleStartup] = await Promise.all([
+      User.exists({ _id: post.author, accountStatus: { $ne: "suspended" } }),
+      post.startup
+        ? Startup.exists({
+          _id: post.startup,
+          $or: [
+            { moderationStatus: "published" },
+            { moderationStatus: "banned" },
+            { moderationStatus: { $exists: false } },
+          ],
+        })
+        : Promise.resolve(true),
+    ]);
+    if (!activeAuthor || !visibleStartup) {
+      return res.status(404).json({ message: "Post not found" });
+    }
+
+    const [card] = await loadPostCards([post._id], req);
+    if (!card) return res.status(404).json({ message: "Post not found" });
+    return res.json(card);
+  } catch (error) {
+    return res.status(500).json({ message: error.message });
   }
 };
 
@@ -429,15 +464,106 @@ const getComments = async (req, res) => {
 
     const page = Math.max(Number(req.query.page) || 1, 1);
     const limit = Math.min(Math.max(Number(req.query.limit) || 20, 1), 40);
-    const [comments, total] = await Promise.all([
-      PostComment.find({ post: id })
-        .sort({ createdAt: -1 })
-        .skip((page - 1) * limit)
-        .limit(limit)
-        .populate("author", "name photoURL role roles verification"),
-      PostComment.countDocuments({ post: id }),
+    const sortBy = ["recent", "mostLiked", "recommended"].includes(req.query.sort)
+      ? req.query.sort
+      : "recommended";
+    const rootFilter = {
+      $and: [
+        { post: new mongoose.Types.ObjectId(id) },
+        { $or: [{ parentComment: null }, { parentComment: { $exists: false } }] },
+      ],
+    };
+    const skip = (page - 1) * limit;
+    const pipeline = [{ $match: rootFilter }];
+
+    if (sortBy === "recommended") {
+      const now = new Date();
+      pipeline.push(
+        {
+          $addFields: {
+            recommendationScore: {
+              $add: [
+                { $multiply: [{ $ifNull: ["$likeCount", 0] }, 2] },
+                {
+                  $divide: [
+                    1,
+                    {
+                      $add: [
+                        { $divide: [{ $subtract: [now, { $ifNull: ["$createdAt", now] }] }, 3600000] },
+                        1,
+                      ],
+                    },
+                  ],
+                },
+              ],
+            },
+          },
+        },
+        { $sort: { recommendationScore: -1, createdAt: -1 } },
+      );
+    } else {
+      pipeline.push({
+        $sort: sortBy === "mostLiked"
+          ? { likeCount: -1, createdAt: -1 }
+          : { createdAt: -1 },
+      });
+    }
+    pipeline.push({ $skip: skip }, { $limit: limit });
+
+    const [orderedParents, totalRoots] = await Promise.all([
+      PostComment.aggregate(pipeline),
+      PostComment.countDocuments({
+        post: id,
+        $or: [{ parentComment: null }, { parentComment: { $exists: false } }],
+      }),
     ]);
-    res.json({ comments: comments.reverse(), page, hasMore: page * limit < total });
+    const parentIds = orderedParents.map((comment) => comment._id);
+    const [populatedParents, replies] = parentIds.length
+      ? await Promise.all([
+        PostComment.find({ _id: { $in: parentIds } })
+          .populate("author", "name photoURL role roles verification")
+          .lean(),
+        PostComment.find({ parentComment: { $in: parentIds } })
+          .sort({ createdAt: 1 })
+          .populate("author", "name photoURL role roles verification")
+          .lean(),
+      ])
+      : [[], []];
+    const orderedIds = new Map(orderedParents.map((comment, index) => [comment._id.toString(), index]));
+    populatedParents.sort((first, second) =>
+      orderedIds.get(first._id.toString()) - orderedIds.get(second._id.toString()),
+    );
+
+    const allComments = [...populatedParents, ...replies];
+    const viewerReactions = req.user && allComments.length
+      ? await PostCommentReaction.find({
+        comment: { $in: allComments.map((comment) => comment._id) },
+        user: req.user.id,
+      }).lean()
+      : [];
+    const reactionByComment = new Map(
+      viewerReactions.map((reaction) => [reaction.comment.toString(), "like"]),
+    );
+    const repliesByParent = new Map();
+    replies.forEach((reply) => {
+      const parentId = reply.parentComment.toString();
+      const children = repliesByParent.get(parentId) || [];
+      children.push({
+        ...reply,
+        likeCount: Number(reply.likeCount) || 0,
+        myReaction: reactionByComment.get(reply._id.toString()) || null,
+        replies: [],
+      });
+      repliesByParent.set(parentId, children);
+    });
+    const comments = populatedParents.map((comment) => ({
+      ...comment,
+      likeCount: Number(comment.likeCount) || 0,
+      myReaction: reactionByComment.get(comment._id.toString()) || null,
+      replies: repliesByParent.get(comment._id.toString()) || [],
+    }));
+
+    res.json({ comments, page, sortBy, hasMore: page * limit < totalRoots });
   } catch (error) {
     res.status(500).json({ message: error.message });
   }
@@ -447,6 +573,7 @@ const addComment = async (req, res) => {
   try {
     const { id } = req.params;
     const message = cleanText(req.body.message, 1200);
+    const parentCommentId = cleanText(req.body.parentCommentId, 32);
     if (!mongoose.Types.ObjectId.isValid(id)) {
       return res.status(400).json({ message: "Invalid post" });
     }
@@ -454,9 +581,67 @@ const addComment = async (req, res) => {
     const post = await Post.findById(id).select("_id");
     if (!post) return res.status(404).json({ message: "Post not found" });
 
-    const comment = await PostComment.create({ post: id, author: req.user.id, message });
+    let parentComment = null;
+    if (parentCommentId) {
+      if (!mongoose.Types.ObjectId.isValid(parentCommentId)) {
+        return res.status(400).json({ message: "Invalid reply target" });
+      }
+      parentComment = await PostComment.findOne({
+        _id: parentCommentId,
+        post: id,
+        $or: [{ parentComment: null }, { parentComment: { $exists: false } }],
+      }).select("_id");
+      if (!parentComment) {
+        return res.status(400).json({ message: "Replies must be attached to a comment on this post" });
+      }
+    }
+
+    const comment = await PostComment.create({
+      post: id,
+      author: req.user.id,
+      parentComment: parentComment?._id || null,
+      message,
+    });
     await comment.populate("author", "name photoURL role roles verification");
-    res.status(201).json({ comment, commentCount: await PostComment.countDocuments({ post: id }) });
+    res.status(201).json({
+      comment: { ...comment.toObject(), likeCount: 0, myReaction: null, replies: [] },
+      commentCount: await PostComment.countDocuments({ post: id }),
+    });
+  } catch (error) {
+    res.status(500).json({ message: error.message });
+  }
+};
+
+const toggleCommentReaction = async (req, res) => {
+  try {
+    const { id, commentId } = req.params;
+    if (!mongoose.Types.ObjectId.isValid(id) || !mongoose.Types.ObjectId.isValid(commentId)) {
+      return res.status(400).json({ message: "Invalid comment" });
+    }
+
+    const comment = await PostComment.findOne({ _id: commentId, post: id }).select("_id likeCount");
+    if (!comment) return res.status(404).json({ message: "Comment not found" });
+
+    const existing = await PostCommentReaction.findOne({ comment: commentId, user: req.user.id }).select("_id");
+    let myReaction = "like";
+    if (existing) {
+      await PostCommentReaction.deleteOne({ _id: existing._id });
+      await PostComment.updateOne({ _id: commentId, likeCount: { $gt: 0 } }, { $inc: { likeCount: -1 } });
+      myReaction = null;
+    } else {
+      try {
+        await PostCommentReaction.create({ comment: commentId, user: req.user.id });
+        await PostComment.updateOne({ _id: commentId }, { $inc: { likeCount: 1 } });
+      } catch (error) {
+        if (error.code !== 11000) throw error;
+      }
+    }
+
+    const updatedComment = await PostComment.findById(commentId).select("likeCount").lean();
+    res.json({
+      myReaction,
+      likeCount: Number(updatedComment?.likeCount) || 0,
+    });
   } catch (error) {
     res.status(500).json({ message: error.message });
   }
@@ -464,10 +649,12 @@ const addComment = async (req, res) => {
 
 module.exports = {
   getFeed,
+  getPostById,
   getUserPosts,
   getStartupPosts,
   createPost,
   toggleReaction,
   getComments,
   addComment,
+  toggleCommentReaction,
 };

@@ -1,5 +1,7 @@
 import { useEffect, useState } from "react";
+import { createPortal } from "react-dom";
 import axios from "axios";
+import { FaXmark } from "react-icons/fa6";
 import { mediaUrl } from "../utils/media";
 
 function AttachmentLink({
@@ -11,7 +13,10 @@ function AttachmentLink({
 }) {
   const [href, setHref] = useState("");
   const [loadError, setLoadError] = useState(false);
+  const [previewOpen, setPreviewOpen] = useState(false);
   const isPrivateMedia = attachment?.url?.startsWith("/api/uploads/");
+  const isImage = attachment?.contentType?.startsWith("image/") ||
+    /\.(png|jpe?g|gif|webp|bmp)$/i.test(attachment?.name || attachment?.url || "");
 
   useEffect(() => {
     setHref("");
@@ -42,16 +47,63 @@ function AttachmentLink({
     };
   }, [attachment?.url, isPrivateMedia]);
 
+  useEffect(() => {
+    if (!previewOpen) return undefined;
+    const previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    const closeOnEscape = (event) => {
+      if (event.key === "Escape") setPreviewOpen(false);
+    };
+    window.addEventListener("keydown", closeOnEscape);
+    return () => {
+      document.body.style.overflow = previousOverflow;
+      window.removeEventListener("keydown", closeOnEscape);
+    };
+  }, [previewOpen]);
+
   if (loadError) {
     return <span className="text-xs text-rose-200">Could not load {attachment?.name || "attachment"}.</span>;
   }
 
-  if (showImage && attachment?.contentType?.startsWith("image/")) {
+  if (showImage && isImage) {
     return href ? (
-      <a href={href} target="_blank" rel="noreferrer" className={className}>
+      <>
+        <button
+          type="button"
+          className={`${className} admin-evidence-thumbnail`}
+          onClick={() => setPreviewOpen(true)}
+          aria-label={`View attached image: ${attachment.name || "evidence"}`}
+        >
         <img src={href} alt={attachment.name || "Attached evidence"} className={imageClassName} />
         <span className="mt-1 block truncate text-xs text-cyan-100">{attachment.name}</span>
-      </a>
+        </button>
+        {previewOpen && createPortal(
+          <div
+            className="admin-evidence-viewer"
+            role="presentation"
+            onClick={() => setPreviewOpen(false)}
+          >
+            <section
+              className="admin-evidence-viewer-card"
+              role="dialog"
+              aria-modal="true"
+              aria-label={`Evidence image: ${attachment.name || "attached image"}`}
+              onClick={(event) => event.stopPropagation()}
+            >
+              <header>
+                <p title={attachment.name}>{attachment.name || "Attached evidence"}</p>
+                <button type="button" onClick={() => setPreviewOpen(false)} aria-label="Close image preview">
+                  <FaXmark />
+                </button>
+              </header>
+              <div className="admin-evidence-viewer-image-wrap">
+                <img src={href} alt={attachment.name || "Attached evidence"} />
+              </div>
+            </section>
+          </div>,
+          document.body,
+        )}
+      </>
     ) : (
       <span className="inline-flex min-h-20 items-center rounded-lg border border-white/10 px-3 text-xs text-slate-400">Loading {attachment?.name || "image"}…</span>
     );

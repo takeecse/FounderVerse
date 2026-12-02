@@ -1,6 +1,7 @@
 import axios from "axios";
+import { apiUrl } from "./config";
 
-const API = `${import.meta.env.VITE_API_URL}/api/startups`;
+const API = apiUrl("/api/startups");
 
 export const createStartup = async (startupData) => {
   const token = localStorage.getItem("token");
