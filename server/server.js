@@ -20,6 +20,7 @@ const reportRoutes = require("./routes/reportRoutes");
 const verificationRoutes = require("./routes/verificationRoutes");
 const adminRoutes = require("./routes/adminRoutes");
 const postRoutes = require("./routes/postRoutes");
+const uploadRoutes = require("./routes/uploadRoutes");
 
 const app = express();
 const server = http.createServer(app);
@@ -96,6 +97,7 @@ connectDB()
 
 app.use(cors(corsOptions));
 app.use(express.json({ limit: "2mb" }));
+app.use("/api/uploads", uploadRoutes);
 app.use("/api/auth", authRoutes);
 app.use("/api/users", userRoutes);
 app.use("/api/startups", startupRoutes);

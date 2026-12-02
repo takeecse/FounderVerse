@@ -23,7 +23,7 @@ Platform access is stored separately in `User.systemRole` and is never editable 
 
 Server middleware is authoritative for every protected operation. The client only controls navigation and workspace presentation.
 
-Members can submit reports and verification applications with image or document evidence. Report and verification uploads use Firebase Storage under the submitting Firebase account; deploy `storage.rules` with the Firebase CLI. Verification requests cover professional user roles and founder-owned startups, and approval adds the corresponding badge. A temporarily banned startup remains discoverable with its status displayed for 30 days. Founders can submit an appeal before the deadline; unresolved bans are removed by the server cleanup job after the deadline. Direct messages are blocked in both directions whenever either participant has blocked the other.
+Members can submit posts, reports, and verification applications with image or document evidence. Files are uploaded through the authenticated API and stored in MongoDB GridFS; post, report, and verification documents keep only the file references and metadata. Post images are publicly readable, while report and verification evidence requires the owner or a trusted moderator. Verification requests cover professional user roles and founder-owned startups, and approval adds the corresponding badge. A temporarily banned startup remains discoverable with its status displayed for 30 days. Founders can submit an appeal before the deadline; unresolved bans are removed by the server cleanup job after the deadline. Direct messages are blocked in both directions whenever either participant has blocked the other.
 
 ## Configuration
 

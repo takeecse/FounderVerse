@@ -8,6 +8,7 @@ const {
   isVerifiableRole,
   normalizeRole,
 } = require("../utils/roles");
+const { validateMediaAttachments } = require("../utils/mediaStorage");
 
 const cleanText = (value, maxLength = 1200) =>
   typeof value === "string" ? value.trim().slice(0, maxLength) : "";
@@ -36,50 +37,12 @@ const ALLOWED_ATTACHMENT_TYPES = new Set([
   "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
 ]);
 
-const cleanAttachments = (items, firebaseUid) => {
-  if (items === undefined) return [];
-  if (!Array.isArray(items) || items.length > 5) return null;
-
-  const attachments = [];
-  for (const item of items) {
-    const url = cleanText(item?.url, 1000);
-    const name = cleanText(item?.name, 200);
-    const contentType = cleanText(item?.contentType, 120).toLowerCase();
-    const size = Number(item?.size);
-    let parsedUrl;
-
-    try {
-      parsedUrl = new URL(url);
-    } catch {
-      return null;
-    }
-
-    let decodedPath = "";
-    try {
-      decodedPath = decodeURIComponent(parsedUrl.pathname);
-    } catch {
-      return null;
-    }
-
-    if (
-      parsedUrl.protocol !== "https:" ||
-      !["firebasestorage.googleapis.com", "storage.googleapis.com"].includes(parsedUrl.hostname) ||
-      !firebaseUid ||
-      !decodedPath.includes(`/o/verification/${firebaseUid}/`) ||
-      !name ||
-      !ALLOWED_ATTACHMENT_TYPES.has(contentType) ||
-      !Number.isFinite(size) ||
-      size <= 0 ||
-      size > 8 * 1024 * 1024
-    ) {
-      return null;
-    }
-
-    attachments.push({ url, name, contentType, size });
-  }
-
-  return attachments;
-};
+const cleanAttachments = (items, ownerId) => validateMediaAttachments(items, {
+  ownerId,
+  purpose: "verification",
+  maxCount: 5,
+  allowedTypes: ALLOWED_ATTACHMENT_TYPES,
+});
 
 const serializeApplication = (application) => {
   const value =
@@ -135,10 +98,7 @@ const submitVerificationApplication = async (req, res) => {
     }
 
     const evidence = cleanEvidence(req.body.evidence);
-    const attachments = cleanAttachments(
-      req.body.attachments,
-      user.firebaseUid
-    );
+    const attachments = await cleanAttachments(req.body.attachments, user._id.toString());
 
     if (!attachments) {
       return res.status(400).json({

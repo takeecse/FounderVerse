@@ -12,8 +12,9 @@ import {
   getPostComments,
   togglePostReaction,
 } from "../api/postApi";
-import { isAuthenticated } from "../utils/session";
+import { getCurrentUserId, isAuthenticated } from "../utils/session";
 import { isVerifiedForRole, normalizeRoles } from "../utils/roles";
+import { mediaUrl } from "../utils/media";
 
 const timeLabel = (value) => {
   const time = new Date(value).getTime();
@@ -58,14 +59,44 @@ function PostCard({ post, onPostChange }) {
 
   const handleReaction = async (nextReaction) => {
     if (!requireLogin() || reactionBusy) return;
+    const previousReaction = reaction;
+    const previousLikeCount = likeCount;
+    const previousDislikeCount = dislikeCount;
+    const optimisticReaction = previousReaction === nextReaction ? null : nextReaction;
+    const optimisticLikeCount = Math.max(
+      0,
+      previousLikeCount - Number(previousReaction === "like") + Number(optimisticReaction === "like"),
+    );
+    const optimisticDislikeCount = Math.max(
+      0,
+      previousDislikeCount - Number(previousReaction === "dislike") + Number(optimisticReaction === "dislike"),
+    );
+
+    setReactionError("");
+    setReaction(optimisticReaction);
+    setLikeCount(optimisticLikeCount);
+    setDislikeCount(optimisticDislikeCount);
+    onPostChange?.(post._id, {
+      myReaction: optimisticReaction,
+      likeCount: optimisticLikeCount,
+      dislikeCount: optimisticDislikeCount,
+    });
+    setReactionBusy(true);
     try {
-      setReactionError("");
-      setReactionBusy(true);
       const response = await togglePostReaction(post._id, nextReaction);
       setReaction(response.data.myReaction);
       setLikeCount(response.data.likeCount);
       setDislikeCount(response.data.dislikeCount);
+      onPostChange?.(post._id, response.data);
     } catch (error) {
+      setReaction(previousReaction);
+      setLikeCount(previousLikeCount);
+      setDislikeCount(previousDislikeCount);
+      onPostChange?.(post._id, {
+        myReaction: previousReaction,
+        likeCount: previousLikeCount,
+        dislikeCount: previousDislikeCount,
+      });
       setReactionError(error.response?.data?.message || "Could not save your reaction.");
     } finally {
       setReactionBusy(false);
@@ -77,7 +108,7 @@ function PostCard({ post, onPostChange }) {
       setCommentsLoading(true);
       const response = await getPostComments(post._id, page);
       setComments((current) => page === 1
-        ? response.data.comments
+        ? [...response.data.comments, ...current.filter((comment) => comment.pending)]
         : [...response.data.comments, ...current]);
       setCommentPage(response.data.page);
       setHasMoreComments(response.data.hasMore);
@@ -98,15 +129,36 @@ function PostCard({ post, onPostChange }) {
   const handleCommentSubmit = async (event) => {
     event.preventDefault();
     if (!requireLogin() || !commentMessage.trim()) return;
+    const message = commentMessage.trim();
+    const pendingId = `pending-${Date.now()}-${Math.random().toString(36).slice(2)}`;
+    const optimisticComment = {
+      _id: pendingId,
+      author: { _id: getCurrentUserId(), name: "You" },
+      message,
+      createdAt: new Date().toISOString(),
+      pending: true,
+    };
+    const optimisticCount = commentCount + 1;
+
+    setCommentError("");
+    setComments((current) => [...current, optimisticComment]);
+    setCommentCount(optimisticCount);
+    onPostChange?.(post._id, { commentCount: optimisticCount });
+    setCommentMessage("");
+    setSendingComment(true);
     try {
-      setSendingComment(true);
-      setCommentError("");
-      const response = await addPostComment(post._id, commentMessage.trim());
-      setComments((current) => [...current, response.data.comment]);
+      const response = await addPostComment(post._id, message);
+      setComments((current) => current.map((comment) =>
+        comment._id === pendingId ? response.data.comment : comment,
+      ));
       setCommentCount(response.data.commentCount);
-      setCommentMessage("");
       onPostChange?.(post._id, { commentCount: response.data.commentCount });
     } catch (error) {
+      const restoredCount = Math.max(0, optimisticCount - 1);
+      setComments((current) => current.filter((comment) => comment._id !== pendingId));
+      setCommentCount(restoredCount);
+      onPostChange?.(post._id, { commentCount: restoredCount });
+      setCommentMessage((current) => current || message);
       setCommentError(error.response?.data?.message || "Could not add your comment.");
     } finally {
       setSendingComment(false);
@@ -142,8 +194,8 @@ function PostCard({ post, onPostChange }) {
       {post.images?.length > 0 && (
         <div className={`post-card-images ${post.images.length === 1 ? "post-card-images-single" : ""}`}>
           {post.images.map((image) => (
-            <a key={image.url} href={image.url} target="_blank" rel="noreferrer" className="post-card-image-link">
-              <img src={image.url} alt={image.name || "Post attachment"} loading="lazy" />
+            <a key={image.url} href={mediaUrl(image.url)} target="_blank" rel="noreferrer" className="post-card-image-link">
+              <img src={mediaUrl(image.url)} alt={image.name || "Post attachment"} loading="lazy" />
             </a>
           ))}
         </div>
@@ -177,7 +229,7 @@ function PostCard({ post, onPostChange }) {
           ) : (
             <div className="grid gap-3">
               {comments.map((comment) => (
-                <div key={comment._id} className="flex items-start gap-3">
+                <div key={comment._id} className={`flex items-start gap-3 ${comment.pending ? "opacity-65" : ""}`}>
                   <div className="post-comment-avatar">
                     {comment.author?.photoURL
                       ? <img src={comment.author.photoURL} alt="" />
@@ -187,6 +239,7 @@ function PostCard({ post, onPostChange }) {
                     <div className="flex items-center gap-2">
                       <span className="text-sm font-bold text-white">{comment.author?.name || "FounderVerse member"}</span>
                       <span className="text-[11px] text-slate-500">{timeLabel(comment.createdAt)}</span>
+                      {comment.pending && <span className="text-[11px] text-cyan-200">Sending...</span>}
                     </div>
                     <p className="mt-1 whitespace-pre-wrap break-words text-sm leading-6 text-slate-300">{comment.message}</p>
                   </div>

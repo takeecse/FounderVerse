@@ -3,6 +3,8 @@ import { createPortal } from "react-dom";
 import { useLocation, useNavigate } from "react-router-dom";
 import { FaFileLines, FaFlag, FaXmark } from "react-icons/fa6";
 import { submitReport } from "../api/reportApi";
+import { getUploadContentType } from "../api/uploadApi";
+import UploadProgress from "./UploadProgress";
 import { isAuthenticated } from "../utils/session";
 
 const MAX_REPORT_FILES = 5;
@@ -71,6 +73,7 @@ function ReportTargetButton({ targetType, targetId, targetName }) {
   const [filePickerKey, setFilePickerKey] = useState(0);
   const [attachmentNotice, setAttachmentNotice] = useState("");
   const [submitting, setSubmitting] = useState(false);
+  const [uploadProgress, setUploadProgress] = useState(null);
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
   const dialogTitleId = useId();
@@ -112,7 +115,7 @@ function ReportTargetButton({ targetType, targetId, targetName }) {
         targetId,
         reason,
         details,
-      }, files);
+      }, files, setUploadProgress);
       setMessage(response.data.message || "Report submitted for review.");
       setDetails("");
       setFiles([]);
@@ -124,6 +127,7 @@ function ReportTargetButton({ targetType, targetId, targetName }) {
       setError(requestError.response?.data?.message || requestError.message || "Could not submit this report.");
     } finally {
       setSubmitting(false);
+      setUploadProgress(null);
     }
   };
 
@@ -191,9 +195,9 @@ function ReportTargetButton({ targetType, targetId, targetName }) {
                   event.target.value = "";
 
                   const tooLarge = selected.filter((file) => file.size <= 0 || file.size > MAX_REPORT_FILE_SIZE);
-                  const unsupported = selected.filter((file) => !SUPPORTED_FILE_TYPES.has(file.type));
+                  const unsupported = selected.filter((file) => !SUPPORTED_FILE_TYPES.has(getUploadContentType(file)));
                   const valid = selected.filter((file) =>
-                    file.size > 0 && file.size <= MAX_REPORT_FILE_SIZE && SUPPORTED_FILE_TYPES.has(file.type)
+                    file.size > 0 && file.size <= MAX_REPORT_FILE_SIZE && SUPPORTED_FILE_TYPES.has(getUploadContentType(file))
                   );
                   const skipped = [];
                   if (tooLarge.length) skipped.push("Files must be smaller than 8 MB");
@@ -239,6 +243,7 @@ function ReportTargetButton({ targetType, targetId, targetName }) {
                 </ul>
               </div>
             )}
+            <UploadProgress progress={uploadProgress} subject="your report" />
             {attachmentNotice && <p role="status" className="text-xs text-amber-200">{attachmentNotice}</p>}
             <p className="text-xs leading-5 text-slate-500">
               We’ll send a confirmation notification to you. Only moderators can access this report and its attachments.
@@ -259,7 +264,11 @@ function ReportTargetButton({ targetType, targetId, targetName }) {
                 Cancel
               </button>
               <button type="submit" disabled={submitting} className="btn btn-primary">
-                {submitting ? "Sending..." : "Submit report"}
+                {submitting
+                  ? uploadProgress?.phase === "uploading"
+                    ? "Uploading evidence..."
+                    : "Sending..."
+                  : "Submit report"}
               </button>
             </div>
           </form>

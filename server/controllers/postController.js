@@ -5,9 +5,9 @@ const PostComment = require("../models/PostComment");
 const Startup = require("../models/Startup");
 const User = require("../models/User");
 const { canManageStartup } = require("../utils/startupAccess");
+const { validateMediaAttachments } = require("../utils/mediaStorage");
 
 const MAX_IMAGES = 4;
-const MAX_IMAGE_SIZE = 8 * 1024 * 1024;
 const ALLOWED_IMAGE_TYPES = new Set([
   "image/jpeg",
   "image/png",
@@ -50,6 +50,116 @@ const promotions = [
     actionUrl: "/register",
     accent: "violet",
   },
+  {
+    _id: "founderverse-promo-cofounder",
+    kind: "promotion",
+    brand: "FounderVerse",
+    label: "Sponsored · FounderVerse",
+    title: "Find the person who makes your idea possible.",
+    body: "Meet builders with the skills, curiosity, and commitment your next chapter needs.",
+    actionLabel: "Meet founders",
+    actionUrl: "/founders",
+    accent: "cyan",
+  },
+  {
+    _id: "founderverse-promo-early-teammates",
+    kind: "promotion",
+    brand: "FounderVerse",
+    label: "Sponsored · FounderVerse",
+    title: "Your first teammates are out there.",
+    body: "Explore startups looking for designers, engineers, marketers, and early believers.",
+    actionLabel: "Explore startups",
+    actionUrl: "/startups",
+    accent: "mint",
+  },
+  {
+    _id: "founderverse-promo-build-in-public",
+    kind: "promotion",
+    brand: "FounderVerse",
+    label: "Sponsored · FounderVerse",
+    title: "Small progress deserves to be seen.",
+    body: "Share a lesson, a launch, or the messy middle with people who understand building.",
+    actionLabel: "Share your story",
+    actionUrl: "/",
+    accent: "violet",
+  },
+  {
+    _id: "founderverse-promo-mentors",
+    kind: "promotion",
+    brand: "FounderVerse",
+    label: "Sponsored · FounderVerse",
+    title: "A fresh perspective can change everything.",
+    body: "Connect with founders and experienced builders who can help you think through the next move.",
+    actionLabel: "Meet the community",
+    actionUrl: "/founders",
+    accent: "cyan",
+  },
+  {
+    _id: "founderverse-promo-launch",
+    kind: "promotion",
+    brand: "FounderVerse",
+    label: "Sponsored · FounderVerse",
+    title: "Make your next launch easier to find.",
+    body: "Put your startup in front of people looking for ideas, teammates, and new opportunities.",
+    actionLabel: "Browse startups",
+    actionUrl: "/startups",
+    accent: "mint",
+  },
+  {
+    _id: "founderverse-promo-profile-story",
+    kind: "promotion",
+    brand: "FounderVerse",
+    label: "Sponsored · FounderVerse",
+    title: "Let your profile open the conversation.",
+    body: "Show your skills, interests, and goals so the right people know how to reach you.",
+    actionLabel: "Build your profile",
+    actionUrl: "/profile",
+    accent: "violet",
+  },
+  {
+    _id: "founderverse-promo-feedback",
+    kind: "promotion",
+    brand: "FounderVerse",
+    label: "Sponsored · FounderVerse",
+    title: "Get thoughtful feedback from fellow builders.",
+    body: "Share what you are working on and learn from people who have been in the building seat.",
+    actionLabel: "Join FounderVerse",
+    actionUrl: "/register",
+    accent: "cyan",
+  },
+  {
+    _id: "founderverse-promo-ideas",
+    kind: "promotion",
+    brand: "FounderVerse",
+    label: "Sponsored · FounderVerse",
+    title: "Turn an idea into a team effort.",
+    body: "Find collaborators who want to turn a promising first step into something people can use.",
+    actionLabel: "Find collaborators",
+    actionUrl: "/founders",
+    accent: "mint",
+  },
+  {
+    _id: "founderverse-promo-community",
+    kind: "promotion",
+    brand: "FounderVerse",
+    label: "Sponsored · FounderVerse",
+    title: "Build alongside a community that gets it.",
+    body: "Ask questions, celebrate milestones, and meet people making progress in their own way.",
+    actionLabel: "Explore the community",
+    actionUrl: "/founders",
+    accent: "violet",
+  },
+  {
+    _id: "founderverse-promo-next-step",
+    kind: "promotion",
+    brand: "FounderVerse",
+    label: "Sponsored · FounderVerse",
+    title: "What could you build with the right people?",
+    body: "Discover startups and founders looking for their next teammate, idea, or opportunity.",
+    actionLabel: "See opportunities",
+    actionUrl: "/startups",
+    accent: "cyan",
+  },
 ];
 
 const cleanText = (value, maxLength = 1200) =>
@@ -67,45 +177,12 @@ const parseExcludedIds = (value) => {
     .map((id) => new mongoose.Types.ObjectId(id));
 };
 
-const cleanImages = (items, firebaseUid) => {
-  if (items === undefined) return [];
-  if (!Array.isArray(items) || items.length > MAX_IMAGES) return null;
-
-  const images = [];
-  for (const item of items) {
-    const url = cleanText(item?.url, 1000);
-    const name = cleanText(item?.name, 200);
-    const contentType = cleanText(item?.contentType, 120).toLowerCase();
-    const size = Number(item?.size);
-    let parsedUrl;
-    let decodedPath;
-
-    try {
-      parsedUrl = new URL(url);
-      decodedPath = decodeURIComponent(parsedUrl.pathname);
-    } catch {
-      return null;
-    }
-
-    if (
-      parsedUrl.protocol !== "https:" ||
-      !["firebasestorage.googleapis.com", "storage.googleapis.com"].includes(parsedUrl.hostname) ||
-      !firebaseUid ||
-      !decodedPath.includes(`/o/posts/${firebaseUid}/`) ||
-      !name ||
-      !ALLOWED_IMAGE_TYPES.has(contentType) ||
-      !Number.isFinite(size) ||
-      size <= 0 ||
-      size > MAX_IMAGE_SIZE
-    ) {
-      return null;
-    }
-
-    images.push({ url, name, contentType, size });
-  }
-
-  return images;
-};
+const cleanImages = (items, ownerId) => validateMediaAttachments(items, {
+  ownerId,
+  purpose: "post",
+  maxCount: MAX_IMAGES,
+  allowedTypes: ALLOWED_IMAGE_TYPES,
+});
 
 const loadPostCards = async (ids, req) => {
   if (!ids.length) return [];
@@ -162,12 +239,12 @@ const loadPostCards = async (ids, req) => {
     });
 };
 
-const insertPromotion = (posts) => {
-  const promotion = promotions[Math.floor(Math.random() * promotions.length)];
+const insertPromotion = (posts, excludedPromotionId = "") => {
+  const availablePromotions = promotions.filter((item) => item._id !== excludedPromotionId);
+  const promotionPool = availablePromotions.length ? availablePromotions : promotions;
+  const promotion = promotionPool[Math.floor(Math.random() * promotionPool.length)];
   const items = [...posts];
-  const lower = items.length > 4 ? 3 : 0;
-  const upper = items.length > 4 ? Math.min(items.length, 7) : items.length;
-  const index = lower + Math.floor(Math.random() * (upper - lower + 1));
+  const index = Math.floor(Math.random() * (items.length + 1));
   items.splice(index, 0, promotion);
   return items;
 };
@@ -198,7 +275,9 @@ const getFeed = async (req, res) => {
     const posts = await loadPostCards(sample.map((post) => post._id), req);
 
     res.json({
-      items: insertPromotion(posts),
+      items: req.query.includePromotion === "false"
+        ? posts
+        : insertPromotion(posts, String(req.query.excludePromotion || "")),
       hasMore: totalRemaining > posts.length,
     });
   } catch (error) {
@@ -255,7 +334,7 @@ const createPost = async (req, res) => {
     if (!author) return res.status(404).json({ message: "Account not found" });
 
     const caption = cleanText(req.body.caption, 2800);
-    const images = cleanImages(req.body.images, author.firebaseUid);
+    const images = await cleanImages(req.body.images, req.user.id);
     if (!images) {
       return res.status(400).json({ message: "Attach up to 4 supported images from FounderVerse storage (8 MB each)" });
     }
