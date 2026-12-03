@@ -63,3 +63,17 @@ export const markConversationRead = (userId) => {
     }
   );
 };
+
+export const reactToMessage = (messageId, emoji) => {
+  const token = localStorage.getItem("token");
+
+  return axios.put(
+    `${API}/message/${messageId}/reaction`,
+    { emoji },
+    {
+      headers: {
+        Authorization: `Bearer ${token}`,
+      },
+    }
+  );
+};

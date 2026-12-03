@@ -12,6 +12,7 @@ import {
   FaComments,
   FaRocket,
   FaUser,
+  FaUserGroup,
 } from "react-icons/fa6";
 import { auth } from "../firebase";
 import { clearSession, isAuthenticated } from "../utils/session";
@@ -304,6 +305,14 @@ function Navbar() {
                   )}
                 </Link>
                 <Link
+                  to="/groups"
+                  className="btn btn-secondary relative whitespace-nowrap"
+                  title="Group chats"
+                >
+                  <FaUserGroup />
+                  Groups
+                </Link>
+                <Link
                   to="/notifications"
                   className="nav-action-with-badge btn btn-secondary icon-btn relative"
                   title="Notifications"
@@ -452,6 +461,13 @@ function Navbar() {
                   {badgeLabel(unreadChats)}
                 </span>
               )}
+            </NavLink>
+            <NavLink
+              to="/groups"
+              onClick={closeMenu}
+              className={navClass}
+            >
+              Group chats
             </NavLink>
             <NavLink
               to="/profile"

@@ -26,6 +26,7 @@ import Notifications from "./pages/Notifications";
 import Verification from "./pages/Verification";
 import StartupVerification from "./pages/StartupVerification";
 import Chat from "./pages/Chat";
+import Groups from "./pages/Groups";
 import Connections from "./pages/Connections";
 import Navbar from "./components/Navbar";
 import OnboardingGate from "./components/OnboardingGate";
@@ -134,6 +135,14 @@ function AppLayout() {
             <Route
               path="/chat/:userId"
               element={privatePage(<Chat />)}
+            />
+            <Route
+              path="/groups"
+              element={privatePage(<Groups />)}
+            />
+            <Route
+              path="/groups/:groupId"
+              element={privatePage(<Groups />)}
             />
           </Routes>
         </OnboardingGate>

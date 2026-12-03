@@ -6,6 +6,7 @@ const {
   getConversation,
   getConversations,
   markConversationRead,
+  reactToMessage,
 } = require("../controllers/chatController");
 
 const {
@@ -22,6 +23,12 @@ router.get(
   "/conversations",
   protect,
   getConversations
+);
+
+router.put(
+  "/message/:messageId/reaction",
+  protect,
+  reactToMessage
 );
 
 router.put(

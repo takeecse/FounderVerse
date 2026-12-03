@@ -23,6 +23,21 @@ const chatSchema = new mongoose.Schema(
       type: Boolean,
       default: false,
     },
+
+    reactions: [
+      {
+        user: {
+          type: mongoose.Schema.Types.ObjectId,
+          ref: "User",
+          required: true,
+        },
+        emoji: {
+          type: String,
+          enum: ["like", "love", "haha", "angry"],
+          required: true,
+        },
+      },
+    ],
   },
   {
     timestamps: true,

@@ -11,6 +11,10 @@ const serializeMessage = (chat) => ({
   receiver: chat.receiver.toString(),
   message: chat.message,
   isRead: chat.isRead,
+  reactions: (chat.reactions || []).map((reaction) => ({
+    user: reaction.user.toString(),
+    emoji: reaction.emoji,
+  })),
   createdAt: chat.createdAt,
   updatedAt: chat.updatedAt,
 });
@@ -136,7 +140,6 @@ const sendMessage = async (req, res) => {
     }
 
     res.status(201).json(payload);
-
   } catch (error) {
     res.status(500).json({
       message: error.message,
@@ -213,6 +216,10 @@ const getConversation = async (req, res) => {
         sender: message.sender.toString(),
         receiver: message.receiver.toString(),
         isRead: message.isRead,
+        reactions: (message.reactions || []).map((reaction) => ({
+          user: reaction.user.toString(),
+          emoji: reaction.emoji,
+        })),
       }));
 
     res.json({
@@ -220,7 +227,6 @@ const getConversation = async (req, res) => {
       hasMore,
       nextCursor: pageMessages[0]?.createdAt || null,
     });
-
   } catch (error) {
     res.status(500).json({
       message: error.message,
@@ -257,9 +263,95 @@ const markConversationRead = async (req, res) => {
     res.json({
       modifiedCount: readResult.modifiedCount,
     });
-
   } catch (error) {
     res.status(500).json({
+      message: error.message,
+    });
+  }
+};
+
+const reactToMessage = async (req, res) => {
+  try {
+    const { messageId } = req.params;
+    const { emoji } = req.body;
+    const allowedEmojis = ["like", "love", "haha", "angry"];
+
+    if (!isValidId(messageId)) {
+      return res.status(400).json({
+        message: "Invalid message",
+      });
+    }
+
+    if (!allowedEmojis.includes(emoji)) {
+      return res.status(400).json({
+        message: "Invalid reaction",
+      });
+    }
+
+    const chat = await Chat.findOne({
+      _id: messageId,
+      $or: [
+        { sender: req.user.id },
+        { receiver: req.user.id },
+      ],
+    });
+
+    if (!chat) {
+      return res.status(404).json({
+        message: "Message not found",
+      });
+    }
+
+    const otherUserId =
+      chat.sender.toString() === req.user.id
+        ? chat.receiver.toString()
+        : chat.sender.toString();
+
+    if (await rejectBlockedConversation(req, otherUserId)) {
+      return res.status(403).json({
+        code: "USER_BLOCKED",
+        message: "Messaging is unavailable because one of you has blocked the other",
+      });
+    }
+
+    const currentReaction = chat.reactions.find(
+      (reaction) => reaction.user.toString() === req.user.id
+    );
+
+    if (currentReaction?.emoji === emoji) {
+      chat.reactions = chat.reactions.filter(
+        (reaction) => reaction.user.toString() !== req.user.id
+      );
+    } else if (currentReaction) {
+      currentReaction.emoji = emoji;
+    } else {
+      chat.reactions.push({
+        user: req.user.id,
+        emoji,
+      });
+    }
+
+    await chat.save();
+
+    const payload = {
+      messageId: chat._id.toString(),
+      reactions: chat.reactions.map((reaction) => ({
+        user: reaction.user.toString(),
+        emoji: reaction.emoji,
+      })),
+    };
+
+    const io = req.app.get("io");
+
+    if (io) {
+      io.to(`user:${chat.sender}`)
+        .to(`user:${chat.receiver}`)
+        .emit("message_reaction_updated", payload);
+    }
+
+    return res.json(payload);
+  } catch (error) {
+    return res.status(500).json({
       message: error.message,
     });
   }
@@ -311,13 +403,14 @@ const getConversations = async (req, res) => {
       { $sort: { lastMessageAt: -1 } },
     ]);
 
-    const [users, currentUser] = await Promise.all([User.find({
-      _id: {
-        $in: summaries.map((summary) => summary._id),
-      },
-    })
-      .select("name email photoURL role location blockedUsers"),
-    User.findById(req.user.id).select("blockedUsers")]);
+    const [users, currentUser] = await Promise.all([
+      User.find({
+        _id: {
+          $in: summaries.map((summary) => summary._id),
+        },
+      }).select("name email photoURL role location blockedUsers"),
+      User.findById(req.user.id).select("blockedUsers"),
+    ]);
 
     const userById = new Map(
       users.map((user) => [
@@ -346,7 +439,6 @@ const getConversations = async (req, res) => {
     });
 
     res.json(conversations);
-
   } catch (error) {
     res.status(500).json({
       message: error.message,
@@ -359,4 +451,5 @@ module.exports = {
   getConversation,
   getConversations,
   markConversationRead,
+  reactToMessage,
 };
