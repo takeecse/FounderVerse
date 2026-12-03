@@ -3,7 +3,9 @@ import { FaImage, FaPaperPlane, FaXmark } from "react-icons/fa6";
 import { getProfile } from "../api/userApi";
 import { getMyStartups } from "../api/startupApi";
 import { createPost } from "../api/postApi";
+import { getUploadContentType } from "../api/uploadApi";
 import { isAuthenticated } from "../utils/session";
+import UploadProgress from "./UploadProgress";
 
 const MAX_IMAGES = 4;
 const MAX_IMAGE_SIZE = 8 * 1024 * 1024;
@@ -50,6 +52,7 @@ function PostComposer({
   const [files, setFiles] = useState([]);
   const [fileInputKey, setFileInputKey] = useState(0);
   const [submitting, setSubmitting] = useState(false);
+  const [uploadProgress, setUploadProgress] = useState(null);
   const [error, setError] = useState("");
   const author = providedAuthor || loadedAuthor;
   const startups = providedStartups ?? loadedStartups ?? [];
@@ -87,7 +90,7 @@ function PostComposer({
     if (next.length > MAX_IMAGES) {
       setError(`Attach no more than ${MAX_IMAGES} photos.`);
     } else {
-      const invalid = next.find((file) => !ACCEPTED_IMAGE_TYPES.has(file.type));
+      const invalid = next.find((file) => !ACCEPTED_IMAGE_TYPES.has(getUploadContentType(file)));
       const oversized = next.find((file) => file.size > MAX_IMAGE_SIZE);
       if (invalid) setError(`${invalid.name} is not an image.`);
       else if (oversized) setError(`${oversized.name} is larger than 8 MB.`);
@@ -109,7 +112,7 @@ function PostComposer({
       const response = await createPost({
         caption: caption.trim(),
         ...(startupId ? { startupId } : {}),
-      }, files);
+      }, files, setUploadProgress);
       setCaption("");
       setFiles([]);
       setFileInputKey((value) => value + 1);
@@ -118,6 +121,7 @@ function PostComposer({
       setError(requestError.response?.data?.message || requestError.message || "Could not publish your post.");
     } finally {
       setSubmitting(false);
+      setUploadProgress(null);
     }
   };
 
@@ -166,6 +170,7 @@ function PostComposer({
       )}
 
       {error && <p role="alert" className="mt-3 text-sm text-rose-200">{error}</p>}
+      <UploadProgress progress={uploadProgress} subject="your post" />
 
       <div className="post-composer-footer">
         <label className="btn btn-secondary min-h-10 cursor-pointer px-3 text-sm">
@@ -183,7 +188,11 @@ function PostComposer({
         <span className="text-xs text-slate-500">Up to 4 photos · 8 MB each</span>
         <button type="submit" disabled={submitting} className="btn btn-primary min-h-10 px-4 text-sm">
           <FaPaperPlane />
-          {submitting ? "Publishing..." : "Post"}
+          {submitting
+            ? uploadProgress?.phase === "uploading"
+              ? "Uploading photos..."
+              : "Publishing..."
+            : "Post"}
         </button>
       </div>
     </form>

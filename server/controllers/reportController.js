@@ -5,6 +5,7 @@ const User = require("../models/User");
 const VerificationApplication = require("../models/VerificationApplication");
 const { createNotification } = require("./notificationController");
 const { VERIFIABLE_ROLES, getVerificationMap } = require("../utils/roles");
+const { validateMediaAttachments } = require("../utils/mediaStorage");
 
 const REPORT_REASONS = [
   "spam",
@@ -17,69 +18,31 @@ const REPORT_REASONS = [
 const cleanText = (value, maxLength = 1200) =>
   typeof value === "string" ? value.trim().slice(0, maxLength) : "";
 
-const cleanAttachments = (items, firebaseUid) => {
-  if (items === undefined) return [];
-  if (!Array.isArray(items) || items.length > 5) return null;
+const REPORT_ATTACHMENT_TYPES = new Set([
+  "image/jpeg",
+  "image/png",
+  "image/gif",
+  "image/webp",
+  "image/bmp",
+  "application/pdf",
+  "text/plain",
+  "application/msword",
+  "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+]);
 
-  const attachments = [];
-  for (const item of items) {
-    const url = cleanText(item?.url, 1000);
-    const name = cleanText(item?.name, 200);
-    const contentType = cleanText(item?.contentType, 120).toLowerCase();
-    const size = Number(item?.size);
-    const isAllowedType = [
-      "image/jpeg",
-      "image/png",
-      "image/gif",
-      "image/webp",
-      "image/bmp",
-      "application/pdf",
-      "text/plain",
-      "application/msword",
-      "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
-    ].includes(contentType);
-    let parsedUrl;
-
-    try {
-      parsedUrl = new URL(url);
-    } catch {
-      return null;
-    }
-
-    let decodedPath = "";
-    try {
-      decodedPath = decodeURIComponent(parsedUrl.pathname);
-    } catch {
-      return null;
-    }
-
-    if (
-      parsedUrl.protocol !== "https:" ||
-      !["firebasestorage.googleapis.com", "storage.googleapis.com"].includes(parsedUrl.hostname) ||
-      !firebaseUid ||
-      !decodedPath.includes(`/o/reports/${firebaseUid}/`) ||
-      !name ||
-      !contentType ||
-      !isAllowedType ||
-      !Number.isFinite(size) ||
-      size <= 0 ||
-      size > 8 * 1024 * 1024
-    ) {
-      return null;
-    }
-
-    attachments.push({ url, name, contentType, size });
-  }
-
-  return attachments;
-};
+const cleanAttachments = (items, ownerId) => validateMediaAttachments(items, {
+  ownerId,
+  purpose: "report",
+  maxCount: 5,
+  allowedTypes: REPORT_ATTACHMENT_TYPES,
+});
 
 const submitReport = async (req, res) => {
   try {
     const targetType = cleanText(req.body.targetType, 16).toLowerCase();
     const reason = cleanText(req.body.reason, 32).toLowerCase();
     const targetId = req.body.targetId;
-    const attachments = cleanAttachments(req.body.attachments, req.user.profile.firebaseUid);
+    const attachments = await cleanAttachments(req.body.attachments, req.user.id);
 
     if (!attachments) {
       return res.status(400).json({

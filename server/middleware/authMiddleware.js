@@ -85,10 +85,14 @@ const optionalProtect = async (req, res, next) => {
         process.env.JWT_SECRET
       );
 
-      const user = await User.findById(decoded.id).select("-password");
+      const user = await User.findById(decoded.id).select("-password +systemRole");
 
       if (user && user.accountStatus !== "suspended") {
-        req.user = { id: user._id.toString(), profile: user };
+        req.user = {
+          id: user._id.toString(),
+          profile: user,
+          authMethod: decoded.authMethod || "legacy",
+        };
       }
     }
   } catch (error) {

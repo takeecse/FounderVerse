@@ -4,7 +4,6 @@ import {
   NavLink,
   useNavigate,
 } from "react-router-dom";
-import { onAuthStateChanged, signOut } from "firebase/auth";
 import {
   FaArrowRightFromBracket,
   FaBars,
@@ -14,7 +13,6 @@ import {
   FaUser,
   FaUserGroup,
 } from "react-icons/fa6";
-import { auth } from "../firebase";
 import { clearSession, isAuthenticated } from "../utils/session";
 import { getProfile } from "../api/userApi";
 import { getConversations } from "../api/chatApi";
@@ -94,14 +92,33 @@ function Navbar() {
   }, []);
 
   useEffect(() => {
-    const unsubscribe = onAuthStateChanged(
-      auth,
-      (user) => {
-        setFirebaseUser(user);
-        setLoggedIn(isAuthenticated());
-        loadPrivateNavData();
+    let mounted = true;
+    let unsubscribe = () => {};
+    let idleId;
+    let timeoutId;
+
+    const attachFirebaseListener = async () => {
+      try {
+        const [{ onAuthStateChanged }, { auth }] = await Promise.all([
+          import("firebase/auth"),
+          import("../firebase"),
+        ]);
+        if (!mounted) return;
+        unsubscribe = onAuthStateChanged(auth, (user) => {
+          setFirebaseUser(user);
+          setLoggedIn(isAuthenticated());
+          loadPrivateNavData();
+        });
+      } catch (error) {
+        console.error("Could not initialize Firebase navigation state:", error);
       }
-    );
+    };
+
+    if (typeof window.requestIdleCallback === "function") {
+      idleId = window.requestIdleCallback(attachFirebaseListener, { timeout: 1800 });
+    } else {
+      timeoutId = window.setTimeout(attachFirebaseListener, 900);
+    }
 
     const syncSession = () => {
       setLoggedIn(isAuthenticated());
@@ -127,6 +144,11 @@ function Navbar() {
     window.addEventListener("founderverse:admin-updated", loadPrivateNavData);
 
     return () => {
+      mounted = false;
+      if (idleId !== undefined && typeof window.cancelIdleCallback === "function") {
+        window.cancelIdleCallback(idleId);
+      }
+      if (timeoutId !== undefined) window.clearTimeout(timeoutId);
       unsubscribe();
       window.removeEventListener(
         "storage",
@@ -224,7 +246,15 @@ function Navbar() {
   const closeMenu = () => setOpen(false);
 
   const handleLogout = async () => {
-    await signOut(auth).catch(() => { });
+    try {
+      const [{ signOut }, { auth }] = await Promise.all([
+        import("firebase/auth"),
+        import("../firebase"),
+      ]);
+      await signOut(auth);
+    } catch {
+      // The app session is cleared below even if Firebase is unavailable.
+    }
     clearSession();
     disconnectSocket();
     setLoggedIn(false);

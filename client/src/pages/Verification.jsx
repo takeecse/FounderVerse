@@ -9,6 +9,8 @@ import {
 } from "react-icons/fa6";
 import { getProfile } from "../api/userApi";
 import { getMyStartups } from "../api/startupApi";
+import UploadProgress from "../components/UploadProgress";
+import AttachmentLink from "../components/AttachmentLink";
 import {
   getMyVerificationApplications,
   submitVerificationApplication,
@@ -49,6 +51,7 @@ function Verification({ subjectType = "user" }) {
   const [filePickerKey, setFilePickerKey] = useState(0);
   const [loading, setLoading] = useState(true);
   const [submitting, setSubmitting] = useState(false);
+  const [uploadProgress, setUploadProgress] = useState(null);
   const [error, setError] = useState("");
   const [success, setSuccess] = useState("");
 
@@ -170,7 +173,7 @@ function Verification({ subjectType = "user" }) {
         ...(isStartup ? { startupId } : { role }),
         evidence,
       };
-      await submitVerificationApplication(payload, files);
+      await submitVerificationApplication(payload, files, setUploadProgress);
       setEvidence(emptyEvidence);
       setFiles([]);
       setFilePickerKey((value) => value + 1);
@@ -181,6 +184,7 @@ function Verification({ subjectType = "user" }) {
       setError(submitError.response?.data?.message || submitError.message || "Verification request failed.");
     } finally {
       setSubmitting(false);
+      setUploadProgress(null);
     }
   };
 
@@ -301,6 +305,8 @@ function Verification({ subjectType = "user" }) {
                 </ul>
               )}
 
+              <UploadProgress progress={uploadProgress} subject="your verification application" />
+
               {error && <p role="alert" className="mt-4 text-sm text-rose-200">{error}</p>}
               {success && <p role="status" className="mt-4 text-sm text-emerald-200">{success}</p>}
 
@@ -373,9 +379,9 @@ function Verification({ subjectType = "user" }) {
                       {application.evidence?.attachments?.length > 0 && (
                         <div className="mt-3 flex flex-wrap gap-2">
                           {application.evidence.attachments.map((attachment) => (
-                            <a key={attachment._id || attachment.url} href={attachment.url} target="_blank" rel="noreferrer" className="btn btn-secondary text-sm">
+                            <AttachmentLink key={attachment._id || attachment.url} attachment={attachment}>
                               <FaFileLines /> {attachment.name}
-                            </a>
+                            </AttachmentLink>
                           ))}
                         </div>
                       )}

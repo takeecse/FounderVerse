@@ -6,6 +6,24 @@ import { isAuthenticated } from "../utils/session";
 import PostCard from "./PostCard";
 import PostComposer from "./PostComposer";
 
+const LAST_PROMOTION_KEY = "founderverse-last-promotion";
+
+const readLastPromotionId = () => {
+  try {
+    return sessionStorage.getItem(LAST_PROMOTION_KEY) || "";
+  } catch {
+    return "";
+  }
+};
+
+const rememberPromotionId = (id) => {
+  try {
+    if (id) sessionStorage.setItem(LAST_PROMOTION_KEY, id);
+  } catch {
+    // The feed still works when browser storage is unavailable.
+  }
+};
+
 function PromotionCard({ promotion }) {
   const accent = promotion.accent === "mint"
     ? "post-promo-mint"
@@ -44,17 +62,27 @@ function PostFeed() {
     const postIds = append
       ? currentItems.filter((item) => item.kind === "post").map((item) => item._id)
       : [];
+    const existingPromotion = currentItems.find((item) => item.kind === "promotion");
+    const excludePromotion = append
+      ? ""
+      : existingPromotion?._id || readLastPromotionId();
     try {
       setError("");
       if (append) setLoadingMore(true);
       else setLoading(true);
-      const response = await getFeedPosts(postIds);
+      const response = await getFeedPosts(postIds, {
+        includePromotion: !append,
+        excludePromotion,
+      });
       setItems((current) => {
         if (!append) return response.data.items || [];
         const existing = new Set(current.map((item) => item._id));
         return [...current, ...(response.data.items || []).filter((item) => !existing.has(item._id))];
       });
-      if (!append) setFeedVersion((current) => current + 1);
+      if (!append) {
+        setFeedVersion((current) => current + 1);
+        rememberPromotionId(response.data.items?.find((item) => item.kind === "promotion")?._id);
+      }
       setHasMore(Boolean(response.data.hasMore));
     } catch (requestError) {
       setError(requestError.response?.data?.message || "Could not load the community feed. Try again.");

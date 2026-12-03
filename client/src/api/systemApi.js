@@ -1,6 +1,7 @@
 import axios from "axios";
+import { apiUrl } from "./config";
 
-const API = `${import.meta.env.VITE_API_URL}/api/system`;
+const API = apiUrl("/api/system");
 
 const authHeaders = () => ({
   Authorization: `Bearer ${localStorage.getItem("token")}`,

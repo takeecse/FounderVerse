@@ -3,7 +3,8 @@ const http = require("http");
 const { Server } = require("socket.io");
 const cors = require("cors");
 const dotenv = require("dotenv");
-dotenv.config();
+const path = require("path");
+dotenv.config({ path: path.join(__dirname, ".env") });
 const jwt = require("jsonwebtoken");
 const userRoutes = require("./routes/userRoutes");
 const connectDB = require("./config/db");
@@ -21,6 +22,7 @@ const reportRoutes = require("./routes/reportRoutes");
 const verificationRoutes = require("./routes/verificationRoutes");
 const adminRoutes = require("./routes/adminRoutes");
 const postRoutes = require("./routes/postRoutes");
+const uploadRoutes = require("./routes/uploadRoutes");
 
 const app = express();
 const server = http.createServer(app);
@@ -91,12 +93,9 @@ const io = new Server(server, {
 
 app.set("io", io);
 
-connectDB()
-  .then(() => purgeExpiredBannedStartups(io))
-  .catch((error) => console.error("Startup ban cleanup failed:", error.message));
-
 app.use(cors(corsOptions));
 app.use(express.json({ limit: "2mb" }));
+app.use("/api/uploads", uploadRoutes);
 app.use("/api/auth", authRoutes);
 app.use("/api/users", userRoutes);
 app.use("/api/startups", startupRoutes);
@@ -181,6 +180,19 @@ const startupBanCleanupTimer = setInterval(() => {
 }, 15 * 60 * 1000);
 startupBanCleanupTimer.unref();
 
-server.listen(PORT, () => {
-  console.log(`Server running on port ${PORT}`);
-});
+const startServer = async () => {
+  try {
+    await connectDB();
+    purgeExpiredBannedStartups(io).catch((error) => {
+      console.error("Startup ban cleanup failed:", error.message);
+    });
+    server.listen(PORT, () => {
+      console.log(`Server running on port ${PORT}`);
+    });
+  } catch (error) {
+    console.error("Server startup failed:", error.message);
+    process.exit(1);
+  }
+};
+
+startServer();

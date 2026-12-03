@@ -1,6 +1,7 @@
 import axios from "axios";
+import { apiUrl } from "./config";
 
-const API = `${import.meta.env.VITE_API_URL}/api/requests`;
+const API = apiUrl("/api/requests");
 
 export const sendRequest = async (
   receiverId,

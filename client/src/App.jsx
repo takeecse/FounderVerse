@@ -1,3 +1,4 @@
+import { lazy, Suspense, useEffect, useState } from "react";
 import {
   BrowserRouter,
   Navigate,
@@ -5,29 +6,32 @@ import {
   Route,
   useLocation,
 } from "react-router-dom";
-import Dashboard from "./pages/Dashboard";
-import AdminDashboard from "./pages/AdminDashboard";
-import SystemDashboard from "./pages/SystemDashboard";
-import Home from "./pages/Home";
-import Login from "./pages/Login";
-import Register from "./pages/Register";
-import Profile from "./pages/Profile";
-import EditProfile from "./pages/EditProfile";
-import CreateStartup from "./pages/CreateStartup";
-import Startups from "./pages/Startups";
-import MyStartups from "./pages/MyStartups";
-import StartupDetails from "./pages/StartupDetails";
-import Founders from "./pages/Founders";
-import FounderDetails from "./pages/FounderDetails";
-import Requests from "./pages/Requests";
-import SentRequests from "./pages/SentRequests";
-import EditStartup from "./pages/EditStartup";
-import Notifications from "./pages/Notifications";
-import Verification from "./pages/Verification";
-import StartupVerification from "./pages/StartupVerification";
-import Chat from "./pages/Chat";
-import Groups from "./pages/Groups";
-import Connections from "./pages/Connections";
+import { isLowPerformanceDevice } from "./utils/performance";
+
+const Dashboard = lazy(() => import("./pages/Dashboard"));
+const AdminDashboard = lazy(() => import("./pages/AdminDashboard"));
+const SystemDashboard = lazy(() => import("./pages/SystemDashboard"));
+const Home = lazy(() => import("./pages/Home"));
+const Login = lazy(() => import("./pages/Login"));
+const Register = lazy(() => import("./pages/Register"));
+const Profile = lazy(() => import("./pages/Profile"));
+const EditProfile = lazy(() => import("./pages/EditProfile"));
+const CreateStartup = lazy(() => import("./pages/CreateStartup"));
+const Startups = lazy(() => import("./pages/Startups"));
+const MyStartups = lazy(() => import("./pages/MyStartups"));
+const StartupDetails = lazy(() => import("./pages/StartupDetails"));
+const Founders = lazy(() => import("./pages/Founders"));
+const FounderDetails = lazy(() => import("./pages/FounderDetails"));
+const Requests = lazy(() => import("./pages/Requests"));
+const SentRequests = lazy(() => import("./pages/SentRequests"));
+const EditStartup = lazy(() => import("./pages/EditStartup"));
+const Notifications = lazy(() => import("./pages/Notifications"));
+const Verification = lazy(() => import("./pages/Verification"));
+const StartupVerification = lazy(() => import("./pages/StartupVerification"));
+const Chat = lazy(() => import("./pages/Chat"));
+const Groups = lazy(() => import("./pages/Groups"));
+const Connections = lazy(() => import("./pages/Connections"));
+const SharedPost = lazy(() => import("./pages/SharedPost"));
 import Navbar from "./components/Navbar";
 import OnboardingGate from "./components/OnboardingGate";
 import RequireAuth from "./components/RequireAuth";
@@ -38,20 +42,30 @@ const privatePage = (page) => (
 
 function AppLayout() {
   const location = useLocation();
+  const [lowPerformance, setLowPerformance] = useState(false);
   const isProfileCompletion =
     location.pathname === "/complete-profile";
 
+  useEffect(() => {
+    const shouldReduceEffects = isLowPerformanceDevice();
+    setLowPerformance(shouldReduceEffects);
+    document.documentElement.classList.toggle("low-performance-mode", shouldReduceEffects);
+    return () => document.documentElement.classList.remove("low-performance-mode");
+  }, []);
+
   return (
     <div
-      className={`app-shell ${
+      className={`app-shell ${lowPerformance ? "low-performance-mode" : ""} ${
         isProfileCompletion ? "onboarding-mode" : ""
       }`}
     >
       {!isProfileCompletion && <Navbar />}
       <main>
         <OnboardingGate>
-          <Routes>
+          <Suspense fallback={<div className="page-shell grid min-h-[55vh] place-items-center text-sm font-bold text-slate-400">Loading FounderVerse…</div>}>
+            <Routes>
             <Route path="/" element={<Home />} />
+            <Route path="/posts/:postId" element={<SharedPost />} />
             <Route path="/login" element={<Login />} />
             <Route path="/register" element={<Register />} />
             <Route
@@ -144,7 +158,8 @@ function AppLayout() {
               path="/groups/:groupId"
               element={privatePage(<Groups />)}
             />
-          </Routes>
+            </Routes>
+          </Suspense>
         </OnboardingGate>
       </main>
     </div>

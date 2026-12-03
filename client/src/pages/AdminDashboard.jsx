@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { getRoleLabel, normalizeRoles, USER_ROLES } from "../utils/roles";
 import { getCurrentUserId } from "../utils/session";
 import { normalizeExternalUrl } from "../utils/links";
+import AttachmentLink from "../components/AttachmentLink";
 import socket, { connectSocket } from "../socket";
 import {
   FaClipboardCheck,
@@ -508,16 +509,14 @@ function AdminDashboard() {
                   <p className="mb-2 text-sm font-bold text-slate-300">Submitted documents</p>
                   <div className="flex flex-wrap gap-2">
                     {application.evidence.attachments.map((attachment) => (
-                      <a
+                      <AttachmentLink
                         key={attachment._id || attachment.url}
-                        href={attachment.url}
-                        target="_blank"
-                        rel="noreferrer"
-                        className="btn btn-secondary text-sm"
+                        attachment={attachment}
+                        showImage
+                        className="block max-w-52 rounded-lg border border-white/10 p-2"
                       >
                         <FaFileLines />
-                        {attachment.name}
-                      </a>
+                      </AttachmentLink>
                     ))}
                   </div>
                 </div>
@@ -790,22 +789,12 @@ function AdminDashboard() {
           {report.attachments?.length > 0 && (
             <div className="mt-3 flex flex-wrap gap-2">
               {report.attachments.map((attachment) => (
-                attachment.contentType?.startsWith("image/") ? (
-                  <a key={attachment.url} href={attachment.url} target="_blank" rel="noreferrer" className="block max-w-52 rounded-lg border border-white/10 p-2">
-                    <img src={attachment.url} alt={attachment.name} className="max-h-40 max-w-full rounded object-contain" />
-                    <span className="mt-1 block truncate text-xs text-cyan-100">{attachment.name}</span>
-                  </a>
-                ) : (
-                  <a
-                    key={attachment.url}
-                    href={attachment.url}
-                    target="_blank"
-                    rel="noreferrer"
-                    className="rounded-lg border border-cyan-300/20 bg-cyan-300/5 px-3 py-2 text-sm text-cyan-100 hover:bg-cyan-300/10"
-                  >
-                    Open file: {attachment.name}
-                  </a>
-                )
+                <AttachmentLink
+                  key={attachment.url}
+                  attachment={attachment}
+                  showImage
+                  className="block max-w-52 rounded-lg border border-white/10 p-2"
+                />
               ))}
             </div>
           )}
