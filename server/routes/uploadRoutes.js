@@ -6,7 +6,7 @@ const { optionalProtect, protect } = require("../middleware/authMiddleware");
 router.post(
   "/",
   protect,
-  express.raw({ type: "application/octet-stream", limit: "8mb" }),
+  express.raw({ type: "application/octet-stream", limit: "50mb" }),
   uploadMedia
 );
 router.get("/:id", optionalProtect, getMedia);

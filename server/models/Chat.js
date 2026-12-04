@@ -16,8 +16,14 @@ const chatSchema = new mongoose.Schema(
 
     message: {
       type: String,
-      required: true,
+      default: "",
     },
+
+    attachments: [{ url: String, name: String, contentType: String, size: Number }],
+
+    deletedBy: { type: mongoose.Schema.Types.ObjectId, ref: "User", default: null },
+    deletedAt: { type: Date, default: null },
+    isForwarded: { type: Boolean, default: false },
 
     isRead: {
       type: Boolean,

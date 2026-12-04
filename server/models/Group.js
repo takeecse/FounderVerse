@@ -10,6 +10,8 @@ const groupSchema = new mongoose.Schema(
     lastMessage: { type: String, default: "" },
     lastMessageAt: { type: Date, default: Date.now },
     lastMessageSender: { type: mongoose.Schema.Types.ObjectId, ref: "User", default: null },
+    startupId: { type: mongoose.Schema.Types.ObjectId, ref: "Startup", unique: true, sparse: true },
+    chatLocked: { type: Boolean, default: false },
   },
   { timestamps: true }
 );

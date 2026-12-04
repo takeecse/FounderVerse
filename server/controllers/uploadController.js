@@ -1,13 +1,23 @@
 const { ObjectId } = require("mongodb");
 const { getMediaBucket } = require("../utils/mediaStorage");
+const Chat = require("../models/Chat");
+const GroupMessage = require("../models/GroupMessage");
+const Group = require("../models/Group");
 
 const MAX_FILE_SIZE = 8 * 1024 * 1024;
+const MAX_CHAT_FILE_SIZE = 50 * 1024 * 1024;
 const IMAGE_TYPES = new Set([
   "image/jpeg",
   "image/png",
   "image/gif",
   "image/webp",
   "image/bmp",
+]);
+const CHAT_TYPES = new Set([
+  ...IMAGE_TYPES,
+  "video/mp4",
+  "video/webm",
+  "video/quicktime",
 ]);
 const EVIDENCE_TYPES = new Set([
   ...IMAGE_TYPES,
@@ -18,6 +28,7 @@ const EVIDENCE_TYPES = new Set([
 ]);
 const ALLOWED_TYPES_BY_PURPOSE = {
   post: IMAGE_TYPES,
+  chat: CHAT_TYPES,
   report: EVIDENCE_TYPES,
   verification: EVIDENCE_TYPES,
 };
@@ -53,8 +64,9 @@ const uploadMedia = (req, res) => {
     if (!originalName) {
       return res.status(400).json({ message: "The file needs a valid name." });
     }
-    if (!Buffer.isBuffer(file) || file.length === 0 || file.length > MAX_FILE_SIZE) {
-      return res.status(400).json({ message: "Files must be between 1 byte and 8 MB." });
+    const maxFileSize = purpose === "chat" ? MAX_CHAT_FILE_SIZE : MAX_FILE_SIZE;
+    if (!Buffer.isBuffer(file) || file.length === 0 || file.length > maxFileSize) {
+      return res.status(400).json({ message: `Files must be between 1 byte and ${purpose === "chat" ? "50" : "8"} MB.` });
     }
 
     const id = new ObjectId();
@@ -107,7 +119,19 @@ const getMedia = async (req, res) => {
     const isOwner = req.user?.id === metadata.ownerId;
     const isModerator = ["admin", "system"].includes(req.user?.profile?.systemRole) &&
       req.user?.authMethod === "firebase";
-    if (!isPublicPostImage && !isOwner && !isModerator) {
+    let isSharedWithUser = false;
+    if (req.user?.id && metadata.purpose === "chat") {
+      const url = `/api/uploads/${id.toString()}`;
+      const [directMessage, groupMessage] = await Promise.all([
+        Chat.exists({ "attachments.url": url, $or: [{ sender: req.user.id }, { receiver: req.user.id }] }),
+        GroupMessage.findOne({ "attachments.url": url }).select("group").lean(),
+      ]);
+      isSharedWithUser = Boolean(directMessage);
+      if (!isSharedWithUser && groupMessage) {
+        isSharedWithUser = Boolean(await Group.exists({ _id: groupMessage.group, members: req.user.id }));
+      }
+    }
+    if (!isPublicPostImage && !isOwner && !isModerator && !isSharedWithUser) {
       return res.status(403).json({ message: "You do not have access to this file." });
     }
 

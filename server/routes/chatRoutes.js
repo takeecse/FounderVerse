@@ -7,6 +7,8 @@ const {
   getConversations,
   markConversationRead,
   reactToMessage,
+  deleteMessage,
+  forwardMessage,
 } = require("../controllers/chatController");
 
 const {
@@ -30,6 +32,9 @@ router.put(
   protect,
   reactToMessage
 );
+
+router.delete("/message/:messageId", protect, deleteMessage);
+router.post("/forward", protect, forwardMessage);
 
 router.put(
   "/:userId/read",

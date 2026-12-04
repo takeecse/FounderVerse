@@ -337,7 +337,7 @@ function Navbar() {
                 <Link
                   to="/groups"
                   className="btn btn-secondary relative whitespace-nowrap"
-                  title="Group chats"
+                  title="Group Chats"
                 >
                   <FaUserGroup />
                   Groups
@@ -497,7 +497,7 @@ function Navbar() {
               onClick={closeMenu}
               className={navClass}
             >
-              Group chats
+              Group Chats
             </NavLink>
             <NavLink
               to="/profile"

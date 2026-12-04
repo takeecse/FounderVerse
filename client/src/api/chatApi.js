@@ -21,7 +21,7 @@ export const getConversation = (
   );
 };
 
-export const sendMessage = (receiverId, message) => {
+export const sendMessage = (receiverId, message, attachments = []) => {
   const token = localStorage.getItem("token");
 
   return axios.post(
@@ -29,6 +29,7 @@ export const sendMessage = (receiverId, message) => {
     {
       receiverId,
       message,
+      attachments,
     },
     {
       headers: {
@@ -77,4 +78,18 @@ export const reactToMessage = (messageId, emoji) => {
       },
     }
   );
+};
+
+export const deleteMessage = (messageId) => {
+  const token = localStorage.getItem("token");
+  return axios.delete(`${API}/message/${messageId}`, {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+};
+
+export const forwardMessage = (messageId, receiverId) => {
+  const token = localStorage.getItem("token");
+  return axios.post(`${API}/forward`, { messageId, receiverId }, {
+    headers: { Authorization: `Bearer ${token}` },
+  });
 };

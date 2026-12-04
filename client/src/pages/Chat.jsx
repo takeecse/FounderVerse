@@ -11,6 +11,7 @@ import {
   FaArrowLeft,
   FaBan,
   FaMagnifyingGlass,
+  FaPaperclip,
   FaPaperPlane,
   FaUser,
   FaUserGroup,
@@ -23,9 +24,13 @@ import {
   markConversationRead,
   reactToMessage,
   sendMessage,
+  deleteMessage,
+  forwardMessage,
 } from "../api/chatApi";
 import { blockUser, getUserById, unblockUser } from "../api/userApi";
 import { getCurrentUserId } from "../utils/session";
+import { uploadUserFiles } from "../api/uploadApi";
+import ChatMedia from "../components/ChatMedia";
 
 const timeLabel = (date) =>
   date
@@ -74,6 +79,8 @@ function Chat() {
   const [conversationSearch, setConversationSearch] =
     useState("");
   const [message, setMessage] = useState("");
+  const [selectedFiles, setSelectedFiles] = useState([]);
+  const [uploadError, setUploadError] = useState("");
   const [loading, setLoading] = useState(true);
   const [loadingOlder, setLoadingOlder] =
     useState(false);
@@ -83,7 +90,9 @@ function Chat() {
   const [sending, setSending] = useState(false);
   const [updatingBlock, setUpdatingBlock] = useState(false);
   const [reactingMessageId, setReactingMessageId] = useState(null);
-  const [openReactionMessageId, setOpenReactionMessageId] = useState(null);
+  const [openMessageMenuId, setOpenMessageMenuId] = useState(null);
+  const [forwardingMessage, setForwardingMessage] = useState(null);
+  const [forwarding, setForwarding] = useState(false);
   const [openReactionDetailsMessageId, setOpenReactionDetailsMessageId] = useState(null);
 
   const handleReact = async (messageId, emoji) => {
@@ -98,7 +107,7 @@ function Chat() {
             : item
         )
       );
-      setOpenReactionMessageId(null);
+      setOpenMessageMenuId(null);
     } catch (error) {
       alert(error.response?.data?.message || "Could not react to message");
     } finally {
@@ -106,11 +115,56 @@ function Chat() {
     }
   };
 
-  const toggleReactionPicker = (messageId) => {
-    setOpenReactionMessageId((current) =>
-      current === messageId ? null : messageId
-    );
+  const updateDeletedMessage = (data) => {
+    setMessages((current) => current.map((item) => item._id === data.messageId
+      ? { ...item, message: "", attachments: [], reactions: [], deletedBy: data.deletedBy, deletedAt: data.deletedAt }
+      : item));
+    setOpenMessageMenuId(null);
+    getConversations().then(({ data: latest }) => setConversations(latest)).catch(() => {});
   };
+
+  const handleDeleteMessage = async (messageId) => {
+    try {
+      const { data } = await deleteMessage(messageId);
+      updateDeletedMessage(data);
+    } catch (error) {
+      alert(error.response?.data?.message || "Could not delete this message.");
+    }
+  };
+
+  const handleForwardMessage = async (receiverId) => {
+    if (!forwardingMessage) return;
+    try {
+      setForwarding(true);
+      const { data } = await forwardMessage(forwardingMessage._id, receiverId);
+      if (receiverId === userId) addMessage(data);
+      const { data: updatedConversations } = await getConversations();
+      setConversations(updatedConversations);
+      setForwardingMessage(null);
+      setOpenMessageMenuId(null);
+    } catch (error) {
+      alert(error.response?.data?.message || "Could not forward this message.");
+    } finally {
+      setForwarding(false);
+    }
+  };
+
+  useEffect(() => {
+    const closeMenu = (event) => {
+      if (event.type === "keydown" && event.key === "Escape") {
+        setOpenMessageMenuId(null);
+        setForwardingMessage(null);
+      } else if (event.type === "mousedown" && !event.target.closest("[data-message-actions]")) {
+        setOpenMessageMenuId(null);
+      }
+    };
+    document.addEventListener("mousedown", closeMenu);
+    document.addEventListener("keydown", closeMenu);
+    return () => {
+      document.removeEventListener("mousedown", closeMenu);
+      document.removeEventListener("keydown", closeMenu);
+    };
+  }, []);
 
   const conversationUsers = useMemo(() => {
     if (
@@ -162,6 +216,7 @@ function Chat() {
 
   const updateConversationPreview = useCallback(
     (nextMessage, options = {}) => {
+      const previewText = nextMessage.message || (nextMessage.attachments?.some((item) => item.contentType?.startsWith("video/")) ? "🎥 Video" : "📷 Photo");
       const peerId =
         nextMessage.sender === currentUserId
           ? nextMessage.receiver
@@ -184,7 +239,7 @@ function Chat() {
 
           return {
             ...user,
-            lastMessage: nextMessage.message,
+            lastMessage: previewText,
             lastMessageAt:
               nextMessage.createdAt || new Date().toISOString(),
             unreadCount: options.markRead
@@ -201,7 +256,7 @@ function Chat() {
         ) {
           next.unshift({
             ...activeUser,
-            lastMessage: nextMessage.message,
+            lastMessage: previewText,
             lastMessageAt:
               nextMessage.createdAt || new Date().toISOString(),
             unreadCount: shouldCountUnread ? 1 : 0,
@@ -436,6 +491,13 @@ function Chat() {
       );
     };
 
+    const handleMessageDeleted = (data) => {
+      setMessages((current) => current.map((item) => item._id === data.messageId
+        ? { ...item, message: "", attachments: [], reactions: [], deletedBy: data.deletedBy, deletedAt: data.deletedAt }
+        : item));
+      setOpenMessageMenuId(null);
+    };
+
     const handleBlockUpdate = (data) => {
       if (
         [data?.userA, data?.userB].includes(currentUserId) &&
@@ -451,6 +513,7 @@ function Chat() {
     socket.on("receive_message", handleReceive);
     socket.on("messages_read", handleReadUpdate);
     socket.on("message_reaction_updated", handleReactionUpdate);
+    socket.on("message_deleted", handleMessageDeleted);
     socket.on("user:block-updated", handleBlockUpdate);
     socket.on("connect", refreshAfterReconnect);
     window.addEventListener("focus", refreshAfterReconnect);
@@ -464,6 +527,7 @@ function Chat() {
       socket.off("receive_message", handleReceive);
       socket.off("messages_read", handleReadUpdate);
       socket.off("message_reaction_updated", handleReactionUpdate);
+      socket.off("message_deleted", handleMessageDeleted);
       socket.off("user:block-updated", handleBlockUpdate);
       socket.off("connect", refreshAfterReconnect);
       window.removeEventListener("focus", refreshAfterReconnect);
@@ -546,13 +610,24 @@ function Chat() {
 
     if (isSelfChat || !hasActiveChat) return;
 
-    if (!message.trim()) return;
+    if (!message.trim() && !selectedFiles.length) return;
 
     try {
       setSending(true);
+      setUploadError("");
+      const uploads = selectedFiles.length
+        ? await uploadUserFiles({
+            files: selectedFiles,
+            purpose: "chat",
+            maxFiles: 4,
+            maxFileSize: 50 * 1024 * 1024,
+            allowedTypes: new Set(["image/jpeg", "image/png", "image/gif", "image/webp", "image/bmp", "video/mp4", "video/webm", "video/quicktime"]),
+          })
+        : [];
       const res = await sendMessage(
         userId,
-        message.trim()
+        message.trim(),
+        uploads.map(({ assetId }) => ({ assetId }))
       );
 
       shouldStickToBottomRef.current = true;
@@ -561,14 +636,12 @@ function Chat() {
         markRead: true,
       });
       setMessage("");
+      setSelectedFiles([]);
       window.dispatchEvent(
         new Event("founderverse:chat-updated")
       );
     } catch (error) {
-      alert(
-        error.response?.data?.message ||
-          "Message failed"
-      );
+      setUploadError(error.message || error.response?.data?.message || "Message failed");
     } finally {
       setSending(false);
     }
@@ -634,7 +707,7 @@ function Chat() {
         <div className="flex flex-wrap gap-3">
           <Link to="/groups" className="btn btn-primary">
             <FaUserGroup />
-            Group chats
+            Group Chats
           </Link>
           <Link
             to="/connections"
@@ -848,8 +921,8 @@ function Chat() {
 
                     {messages.map((msg) => {
                       const mine = msg.sender === currentUserId;
-                      const pickerIsOpen =
-                        openReactionMessageId === msg._id;
+                      const menuIsOpen = openMessageMenuId === msg._id;
+                      const isDeleted = Boolean(msg.deletedAt);
                       const reactionDetailsAreOpen =
                         openReactionDetailsMessageId === msg._id;
                       const messageReactions = msg.reactions || [];
@@ -864,37 +937,59 @@ function Chat() {
                       return (
                         <div
                           key={msg._id}
-                          className={`flex ${mine ? "justify-end" : "justify-start"}`}
+                          className={`flex items-end gap-2 ${mine ? "justify-end" : "justify-start"}`}
                           onContextMenu={(event) => {
                             event.preventDefault();
-                            toggleReactionPicker(msg._id);
+                            if (!isDeleted) setOpenMessageMenuId((current) => current === msg._id ? null : msg._id);
                           }}
                         >
+                          {!mine && (
+                            <div className="mb-1 grid h-8 w-8 shrink-0 place-items-center overflow-hidden rounded-full border border-white/10 bg-slate-800 text-slate-300">
+                              {activeUser?.photoURL ? (
+                                <img
+                                  src={activeUser.photoURL}
+                                  alt={`${activeUser.name || "User"} profile`}
+                                  className="h-full w-full object-cover"
+                                />
+                              ) : (
+                                <FaUser />
+                              )}
+                            </div>
+                          )}
                           <div
                             className={`chat-bubble group relative max-w-[min(78%,620px)] rounded-lg border px-4 py-3 shadow-xl ${
                               mine
                                 ? "border-cyan-300/30 bg-cyan-300/15"
                                 : "border-white/10 bg-white/5"
-                            }`}
+                            } ${isDeleted ? "border-0 bg-transparent px-1 py-0 shadow-none" : ""}`}
                           >
-                            <p
-                              className="whitespace-pre-wrap leading-7"
-                              onClick={() => toggleReactionPicker(msg._id)}
-                            >
-                              {msg.message}
-                            </p>
+                            {isDeleted ? (
+                              <p className="text-xs italic text-slate-400">
+                                {String(msg.deletedBy) === String(currentUserId) ? "You deleted a message" : "The chat has been deleted"}
+                              </p>
+                            ) : (
+                              <>
+                                {msg.isForwarded && <p className="mb-1 text-[11px] italic text-slate-400">Forwarded</p>}
+                                {msg.message && <p className="whitespace-pre-wrap leading-7">{msg.message}</p>}
+                                {msg.attachments?.map((attachment) => (
+                                  <ChatMedia key={attachment.url} attachment={attachment} />
+                                ))}
+                              </>
+                            )}
 
-                            <div
+                            {!isDeleted && <div
+                              data-message-actions
                               className={`absolute ${
                                 mine ? "right-2" : "left-2"
-                              } top-full z-10 mb-1 flex gap-1 rounded-full border border-white/10 bg-slate-900 p-1 shadow-xl transition-opacity ${
-                                pickerIsOpen
+                              } top-full z-20 mb-1 flex flex-col gap-1 rounded-lg border border-white/10 bg-slate-900 p-2 shadow-xl transition-opacity ${
+                                menuIsOpen
                                   ? "visible opacity-100"
-                                  : "invisible opacity-0 group-focus-within:visible group-focus-within:opacity-100 group-focus-within:visible group-focus-within:opacity-100"
+                                  : "invisible opacity-0"
                               }`}
                               onClick={(event) => event.stopPropagation()}
                               onContextMenu={(event) => event.stopPropagation()}
                             >
+                              <div className="flex gap-1">
                               {REACTIONS.map(({ value, label }) => {
                                 const reactions = msg.reactions || [];
                                 const count = reactions.filter(
@@ -925,7 +1020,12 @@ function Chat() {
                                   </button>
                                 );
                               })}
-                            </div>
+                              </div>
+                              <div className="flex gap-2 border-t border-white/10 pt-1">
+                                {mine && <button type="button" className="rounded px-2 py-1 text-xs text-rose-200 hover:bg-white/10" onClick={() => handleDeleteMessage(msg._id)}>Delete</button>}
+                                <button type="button" className="rounded px-2 py-1 text-xs text-slate-200 hover:bg-white/10" onClick={() => { setForwardingMessage(msg); setOpenMessageMenuId(null); }}>Forward</button>
+                              </div>
+                            </div>}
 
                             {messageReactions.length > 0 && (
                               <div
@@ -997,9 +1097,7 @@ function Chat() {
                               </div>
                             )}
 
-                            <p className="mt-2 text-right text-[11px] font-bold text-slate-500">
-                              {timeLabel(msg.createdAt)}
-                            </p>
+                            {!isDeleted && <p className="mt-2 text-right text-[11px] font-bold text-slate-500">{timeLabel(msg.createdAt)}</p>}
                           </div>
                         </div>
                       );
@@ -1013,7 +1111,22 @@ function Chat() {
                   onSubmit={handleSend}
                   className="chat-composer border-t border-white/10 p-4"
                 >
+                  {selectedFiles.length > 0 && (
+                    <div className="mb-3 flex flex-wrap gap-2">
+                      {selectedFiles.map((file, index) => (
+                        <span key={`${file.name}-${index}`} className="flex items-center gap-2 rounded-lg border border-white/10 bg-white/5 px-3 py-2 text-xs">
+                          {file.name}
+                          <button type="button" onClick={() => setSelectedFiles((files) => files.filter((_, fileIndex) => fileIndex !== index))} aria-label={`Remove ${file.name}`}>×</button>
+                        </span>
+                      ))}
+                    </div>
+                  )}
+                  {uploadError && <p role="alert" className="mb-2 text-sm text-rose-200">{uploadError}</p>}
                   <div className="flex gap-3">
+                    <label className="btn btn-secondary icon-btn cursor-pointer" title="Attach photos or videos">
+                      <FaPaperclip />
+                      <input type="file" accept="image/jpeg,image/png,image/gif,image/webp,image/bmp,video/mp4,video/webm,video/quicktime" multiple className="hidden" onChange={(event) => { setSelectedFiles(Array.from(event.target.files || []).slice(0, 4)); setUploadError(event.target.files?.length > 4 ? "Attach up to 4 photos or videos." : ""); event.target.value = ""; }} />
+                    </label>
                     <input
                       value={message}
                       onChange={(e) =>
@@ -1024,11 +1137,11 @@ function Chat() {
                     />
                     <button
                       type="submit"
-                      disabled={sending || !message.trim()}
+                      disabled={sending || (!message.trim() && !selectedFiles.length)}
                       className="btn btn-primary icon-btn"
                       title="Send message"
                     >
-                      <FaPaperPlane />
+                      {sending ? "…" : <FaPaperPlane />}
                     </button>
                   </div>
                 </form>
@@ -1057,6 +1170,27 @@ function Chat() {
             </div>
           )}
         </section>
+      )}
+      {forwardingMessage && (
+        <div className="fixed inset-0 z-[1500] grid place-items-center bg-black/75 p-4" onClick={() => !forwarding && setForwardingMessage(null)}>
+          <section className="glass-panel w-full max-w-md p-5" role="dialog" aria-modal="true" aria-label="Forward message" onClick={(event) => event.stopPropagation()}>
+            <div className="mb-4 flex items-center justify-between">
+              <h2 className="text-lg font-bold">Forward message</h2>
+              <button type="button" className="rounded px-2 py-1 text-slate-300 hover:bg-white/10" onClick={() => setForwardingMessage(null)} disabled={forwarding}>Close</button>
+            </div>
+            <p className="mb-3 line-clamp-2 rounded-lg bg-white/5 p-3 text-sm text-slate-300">{forwardingMessage.message || (forwardingMessage.attachments?.some((item) => item.contentType?.startsWith("video/")) ? "Video" : "Photo")}</p>
+            <p className="mb-2 text-sm text-slate-400">Choose a chat:</p>
+            <div className="max-h-64 space-y-2 overflow-y-auto">
+              {conversationUsers.filter((person) => person._id !== currentUserId).map((person) => (
+                <button key={person._id} type="button" className="flex w-full items-center justify-between rounded-lg border border-white/10 p-3 text-left hover:bg-white/10 disabled:opacity-50" onClick={() => handleForwardMessage(person._id)} disabled={forwarding}>
+                  <span>{person.name}</span>
+                  <span className="text-xs text-cyan-200">{forwarding ? "Forwarding…" : "Forward"}</span>
+                </button>
+              ))}
+              {!conversationUsers.some((person) => person._id !== currentUserId) && <p className="py-4 text-center text-sm text-slate-400">Start another chat before forwarding a message.</p>}
+            </div>
+          </section>
+        </div>
       )}
     </div>
   );

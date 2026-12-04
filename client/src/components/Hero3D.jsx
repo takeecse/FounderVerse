@@ -15,12 +15,12 @@ import {
 } from "three";
 
 const GOLDEN_ANGLE = Math.PI * (3 - Math.sqrt(5));
-const CYAN = "#72b8ff";
-const ELECTRIC_BLUE = "#3b82ff";
-const MINT = "#3180e3";
-const GOLD = "#9bc8ff";
-const WHITE = "#dbeafe";
-const VIOLET = "#10295f";
+const CYAN = "#fb790b";
+const ELECTRIC_BLUE = "#1205ad";
+const MINT = "#7e2b03";
+const GOLD = "#ff9a43";
+const WHITE = "#eee3d9";
+const VIOLET = "#0d0c0e";
 
 const clamp = (value, min, max) =>
   Math.min(max, Math.max(min, value));
@@ -39,11 +39,11 @@ const makePlanetTexture = () => {
 
   const context = canvas.getContext("2d");
   const ocean = context.createLinearGradient(0, 0, 0, canvas.height);
-  ocean.addColorStop(0, "#0e2a57");
-  ocean.addColorStop(0.22, "#1a4d96");
-  ocean.addColorStop(0.52, "#2861b0");
-  ocean.addColorStop(0.8, "#1a4d96");
-  ocean.addColorStop(1, "#0e2a57");
+  ocean.addColorStop(0, "#0d0c0e");
+  ocean.addColorStop(0.22, "#17104f");
+  ocean.addColorStop(0.52, "#2416b8");
+  ocean.addColorStop(0.8, "#17104f");
+  ocean.addColorStop(1, "#0d0c0e");
   context.fillStyle = ocean;
   context.fillRect(0, 0, canvas.width, canvas.height);
 
@@ -81,8 +81,8 @@ const makePlanetTexture = () => {
       );
     });
     context.closePath();
-    context.fillStyle = index % 2 === 0 ? "#3975c9" : "#2e65b7";
-    context.shadowColor = "#1c58a3";
+    context.fillStyle = index % 2 === 0 ? "#fb790b" : "#7e2b03";
+    context.shadowColor = "#1205ad";
     context.shadowBlur = 9;
     context.fill();
     context.shadowBlur = 0;
