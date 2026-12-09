@@ -54,16 +54,7 @@ function AdminDashboard() {
 
   const loadAdmin = async () => {
     try {
-      setLoading(true);
-      const [
-        overviewRes,
-        verificationRes,
-        usersRes,
-        startupsRes,
-        reportsRes,
-        moderationRes,
-        appealsRes,
-      ] = await Promise.all([
+      const results = await Promise.allSettled([
         getAdminOverview(),
         getAdminVerificationApplications(),
         getAdminUsers(),
@@ -73,20 +64,34 @@ function AdminDashboard() {
         getAdminStartupAppeals(),
       ]);
 
-      setOverview(overviewRes.data);
-      setApplications(verificationRes.data);
-      setUsers(usersRes.data);
-      setStartups(startupsRes.data);
-      setReports(reportsRes.data);
-      setModeration(moderationRes.data);
-      setAppeals(appealsRes.data);
-      setForbidden(false);
-    } catch (error) {
-      if (error.response?.status === 403) {
+      const [
+        overviewRes,
+        verificationRes,
+        usersRes,
+        startupsRes,
+        reportsRes,
+        moderationRes,
+        appealsRes,
+      ] = results;
+
+      if (results.some((r) => r.status === "rejected" && r.reason?.response?.status === 403)) {
         setForbidden(true);
-      } else {
-        console.error(error);
+        return;
       }
+
+      if (overviewRes.status === "fulfilled") setOverview(overviewRes.value.data);
+      if (verificationRes.status === "fulfilled") setApplications(verificationRes.value.data);
+      if (usersRes.status === "fulfilled") setUsers(usersRes.value.data);
+      if (startupsRes.status === "fulfilled") setStartups(startupsRes.value.data);
+      if (reportsRes.status === "fulfilled") setReports(reportsRes.value.data);
+      if (moderationRes.status === "fulfilled") setModeration(moderationRes.value.data);
+      if (appealsRes.status === "fulfilled") setAppeals(appealsRes.value.data);
+
+      results
+        .filter((r) => r.status === "rejected")
+        .forEach((r) => console.error(r.reason));
+
+      setForbidden(false);
     } finally {
       setLoading(false);
     }

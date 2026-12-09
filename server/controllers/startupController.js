@@ -1,6 +1,7 @@
 const Startup = require("../models/Startup");
 const User = require("../models/User");
 const Notification = require("../models/Notification");
+const VerificationApplication = require("../models/VerificationApplication");
 const mongoose = require("mongoose");
 const { rankStartups, hasProfileData } = require("../utils/recommender");
 const {
@@ -25,6 +26,17 @@ const discoverableStartupFilter = {
   ],
 };
 
+const closePendingStartupVerifications = (startupIds) =>
+  VerificationApplication.updateMany(
+    { startup: { $in: startupIds }, status: "pending" },
+    {
+      $set: {
+        status: "rejected",
+        reviewedAt: new Date(),
+        reviewerNote: "This startup was removed from FounderVerse.",
+      },
+    }
+  );
 const purgeExpiredBannedStartups = async (io) => {
   const expiredStartups = await Startup.find({
     moderationStatus: "banned",
@@ -55,13 +67,16 @@ const purgeExpiredBannedStartups = async (io) => {
     }
   }));
 
+const expiredIds = expiredStartups.map((startup) => startup._id);
+
   const result = await Startup.deleteMany({
-    _id: { $in: expiredStartups.map((startup) => startup._id) },
+    _id: { $in: expiredIds },
     moderationStatus: "banned",
     appealDeadline: { $lte: new Date() },
     "appeal.status": { $ne: "pending" },
   });
 
+  await closePendingStartupVerifications(expiredIds);
   return result.deletedCount || 0;
 };
 
@@ -534,6 +549,7 @@ const deleteStartup = async (req, res) => {
     }
 
     await startup.deleteOne();
+    await closePendingStartupVerifications([startup._id]);
 
     res.json({
       message: "Startup deleted",
@@ -668,4 +684,5 @@ module.exports = {
   updateTeamMember,
   submitStartupAppeal,
   purgeExpiredBannedStartups,
+  closePendingStartupVerifications,
 };
