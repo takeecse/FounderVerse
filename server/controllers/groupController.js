@@ -38,9 +38,21 @@ const notifyMembers = (io, group, event, payload) => {
 const listGroups = async (req, res) => {
   try {
     const groups = await populateGroup(
-      Group.find({ members: req.user.id }).sort({ lastMessageAt: -1, updatedAt: -1 })
+      Group.find({ members: req.user.id, hiddenFor: { $ne: req.user.id } }).sort({ lastMessageAt: -1, updatedAt: -1 })
     );
     res.json(groups);
+  } catch (error) {
+    res.status(500).json({ message: error.message });
+  }
+};
+
+const deleteGroupInboxItem = async (req, res) => {
+  try {
+    if (!mongoose.Types.ObjectId.isValid(req.params.groupId)) return res.status(400).json({ message: "Invalid group." });
+    const group = await Group.findOne({ _id: req.params.groupId, members: req.user.id });
+    if (!group) return res.status(404).json({ message: "Group not found in your inbox." });
+    await Group.updateOne({ _id: group._id }, { $addToSet: { hiddenFor: req.user.id } });
+    res.json({ message: "Group removed from your inbox." });
   } catch (error) {
     res.status(500).json({ message: error.message });
   }
@@ -266,6 +278,7 @@ const sendGroupMessage = async (req, res) => {
     group.lastMessage = message || (attachments.some((item) => item.contentType.startsWith("video/")) ? "🎥 Video" : "📷 Photo");
     group.lastMessageAt = saved.createdAt;
     group.lastMessageSender = req.user.id;
+    group.hiddenFor = group.hiddenFor.filter((memberId) => memberId.toString() !== req.user.id);
     await group.save();
 
     const payload = { ...saved.toObject(), groupId: group._id.toString() };
@@ -276,4 +289,4 @@ const sendGroupMessage = async (req, res) => {
   }
 };
 
-module.exports = { listGroups, getStartupGroup, createGroup, addGroupMembers, removeGroupMember, leaveGroup, clearGroupChat, setGroupLock, getGroupMessages, sendGroupMessage };
+module.exports = { listGroups, getStartupGroup, createGroup, addGroupMembers, removeGroupMember, leaveGroup, clearGroupChat, deleteGroupInboxItem, setGroupLock, getGroupMessages, sendGroupMessage };

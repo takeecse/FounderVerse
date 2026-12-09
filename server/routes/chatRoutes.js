@@ -5,6 +5,7 @@ const {
   sendMessage,
   getConversation,
   getConversations,
+  clearConversation,
   markConversationRead,
   reactToMessage,
   deleteMessage,
@@ -26,6 +27,8 @@ router.get(
   protect,
   getConversations
 );
+
+router.delete("/:userId/clear", protect, clearConversation);
 
 router.put(
   "/message/:messageId/reaction",

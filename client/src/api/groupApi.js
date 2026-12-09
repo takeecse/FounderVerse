@@ -16,6 +16,7 @@ export const setGroupLock = (groupId, chatLocked) =>
   axios.patch(`${API}/${groupId}/lock`, { chatLocked }, { headers: authHeaders() });
 export const leaveGroup = (groupId) => axios.post(`${API}/${groupId}/leave`, {}, { headers: authHeaders() });
 export const clearGroupChat = (groupId) => axios.delete(`${API}/${groupId}/messages`, { headers: authHeaders() });
+export const deleteGroupInboxItem = (groupId) => axios.delete(`${API}/${groupId}/inbox`, { headers: authHeaders() });
 export const getGroupMessages = (groupId) =>
   axios.get(`${API}/${groupId}/messages`, { headers: authHeaders() });
 export const sendGroupMessage = (groupId, message, attachments = []) =>

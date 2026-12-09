@@ -115,8 +115,7 @@ function StartupDetails() {
     startup?.teamMembers?.some(
       (member) => (member._id || member) === currentUserId
     ) ||
-    requestStatus === "member" ||
-    requestStatus === "accepted";
+    requestStatus === "member";
   const hasPendingRequest = requestStatus === "pending";
   const isBanned = startup?.moderationStatus === "banned";
   const getTeamMembership = (memberId) => startup?.teamMemberRoles?.find((membership) =>

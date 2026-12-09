@@ -52,6 +52,10 @@ export const getConversations = () => {
   );
 };
 
+export const clearConversation = (userId) => axios.delete(`${API}/${userId}/clear`, {
+  headers: { Authorization: `Bearer ${localStorage.getItem("token")}` },
+});
+
 export const markConversationRead = (userId) => {
   const token = localStorage.getItem("token");
 

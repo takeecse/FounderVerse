@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { FaArrowLeft, FaCircleInfo, FaEllipsisVertical, FaFlag, FaLock, FaLockOpen, FaMagnifyingGlass, FaPaperclip, FaPaperPlane, FaPhotoFilm, FaPlus, FaRightFromBracket, FaTrash, FaUser, FaUsers, FaXmark } from "react-icons/fa6";
-import { addGroupMembers, clearGroupChat, createGroup, getGroupMessages, getGroups, leaveGroup, removeGroupMember, sendGroupMessage, setGroupLock } from "../api/groupApi";
+import { addGroupMembers, clearGroupChat, createGroup, deleteGroupInboxItem, getGroupMessages, getGroups, leaveGroup, removeGroupMember, sendGroupMessage, setGroupLock } from "../api/groupApi";
 import { submitReport } from "../api/reportApi";
 import { getAllUsers } from "../api/userApi";
 import { getCurrentUserId } from "../utils/session";
@@ -30,6 +30,7 @@ function Groups() {
   const [showOptions, setShowOptions] = useState(false);
   const [activePanel, setActivePanel] = useState("");
   const [searchText, setSearchText] = useState("");
+  const [inboxMenu, setInboxMenu] = useState(null);
   const [mediaOnly, setMediaOnly] = useState(false);
   const [loading, setLoading] = useState(true);
   const [sending, setSending] = useState(false);
@@ -77,8 +78,10 @@ function Groups() {
   useEffect(() => {
     if (!groupId) {
       setMessages([]);
+      setInboxMenu(null);
       return;
     }
+    setInboxMenu(null);
     let live = true;
     getGroupMessages(groupId)
       .then(({ data }) => { if (live) setMessages(data.messages || []); })
@@ -193,6 +196,20 @@ function Groups() {
     }
   };
 
+  const handleDeleteGroupInboxItem = async (group) => {
+    setInboxMenu(null);
+    try {
+      await deleteGroupInboxItem(group._id);
+      setGroups((current) => current.filter((item) => item._id !== group._id));
+      if (groupId === group._id) {
+        setMessages([]);
+        navigate("/groups");
+      }
+    } catch (deleteError) {
+      setError(deleteError.response?.data?.message || "Could not delete this group from your inbox.");
+    }
+  };
+
   const handleClearChat = async () => {
     if (!activeGroup || !window.confirm(`Clear every message and attachment from ${activeGroup.name} for all members? This cannot be undone.`)) return;
     try {
@@ -294,10 +311,12 @@ function Groups() {
 
           <div className="min-h-0 flex-1 overflow-y-auto p-3">
             {loading ? <p className="p-3 text-sm text-slate-400">Loading groups…</p> : groups.length === 0 ? <p className="p-3 text-sm text-slate-400">No groups yet. Create one to start chatting.</p> : groups.map((group) => (
-              <Link key={group._id} to={`/groups/${group._id}`} className={`mb-2 block rounded-lg border p-3 transition ${groupId === group._id ? "border-cyan-300/50 bg-cyan-300/10" : "border-white/10 bg-white/5 hover:bg-white/10"}`}>
+              <div key={group._id} className="mb-2" onContextMenu={(event) => { event.preventDefault(); setInboxMenu({ id: group._id, x: event.clientX, y: event.clientY, group }); }}>
+              <Link to={`/groups/${group._id}`} className={`block rounded-lg border p-3 transition ${groupId === group._id ? "border-cyan-300/50 bg-cyan-300/10" : "border-white/10 bg-white/5 hover:bg-white/10"}`}>
                 <p className="flex items-center gap-2 truncate font-bold">{group.name}{group.startupId && <span className="rounded-full border border-cyan-300/30 px-2 py-0.5 text-[10px] font-semibold text-cyan-200">Startup</span>}{group.chatLocked && <FaLock className="shrink-0 text-amber-200" title="Chat locked" />}</p>
                 <p className="mt-1 truncate text-xs text-slate-400">{group.lastMessage || `${group.members.length} members`}</p>
               </Link>
+              </div>
             ))}
           </div>
         </aside>
@@ -369,16 +388,31 @@ function Groups() {
                 })}
               </div>
 
-              {(!activeGroup.chatLocked || canManageMembers) ? <form onSubmit={handleSend} className="flex flex-wrap gap-3 border-t border-white/10 p-4">
+              {(!activeGroup.chatLocked || canManageMembers) ? <form onSubmit={handleSend} className="flex flex-col gap-3 border-t border-white/10 p-4">
                 {selectedFiles.length > 0 && <div className="flex w-full flex-wrap gap-2">{selectedFiles.map((file, index) => <span key={`${file.name}-${index}`} className="flex items-center gap-2 rounded-lg border border-white/10 bg-white/5 px-3 py-2 text-xs">{file.name}<button type="button" onClick={() => setSelectedFiles((files) => files.filter((_, fileIndex) => fileIndex !== index))} aria-label={`Remove ${file.name}`}>×</button></span>)}</div>}
-                <label className="btn btn-secondary icon-btn cursor-pointer" title="Attach photos or videos"><FaPaperclip /><input type="file" accept="image/jpeg,image/png,image/gif,image/webp,image/bmp,video/mp4,video/webm,video/quicktime" multiple className="hidden" onChange={(event) => { setSelectedFiles(Array.from(event.target.files || []).slice(0, 4)); setError(event.target.files?.length > 4 ? "Attach up to 4 photos or videos." : ""); event.target.value = ""; }} /></label>
-                <input className="field" value={message} onChange={(event) => setMessage(event.target.value)} placeholder={`Message ${activeGroup.name}`} />
-                <button type="submit" className="btn btn-primary icon-btn" title="Send message" disabled={sending || (!message.trim() && !selectedFiles.length)}>{sending ? "…" : <FaPaperPlane />}</button>
+                <div className="flex w-full min-w-0 items-center gap-3">
+                  <label className="btn btn-secondary icon-btn shrink-0 cursor-pointer" title="Attach photos or videos"><FaPaperclip /><input type="file" accept="image/jpeg,image/png,image/gif,image/webp,image/bmp,video/mp4,video/webm,video/quicktime" multiple className="hidden" onChange={(event) => { setSelectedFiles(Array.from(event.target.files || []).slice(0, 4)); setError(event.target.files?.length > 4 ? "Attach up to 4 photos or videos." : ""); event.target.value = ""; }} /></label>
+                  <input className="field w-auto min-w-0 flex-1" value={message} onChange={(event) => setMessage(event.target.value)} placeholder={`Message ${activeGroup.name}`} />
+                  <button type="submit" className="btn btn-primary icon-btn shrink-0" title="Send message" disabled={sending || (!message.trim() && !selectedFiles.length)}>{sending ? "…" : <FaPaperPlane />}</button>
+                </div>
               </form> : <div className="flex items-center gap-2 border-t border-white/10 p-4 text-sm text-amber-100"><FaLock /> An admin locked this chat. Only admins can send messages.</div>}
             </>
           )}
         </div>
       </section>
+
+      {inboxMenu && (
+        <div
+          className="fixed z-[100] min-w-32 rounded-lg border border-white/15 bg-slate-900 p-1 shadow-2xl"
+          style={{ left: Math.max(8, Math.min(inboxMenu.x, window.innerWidth - 150)), top: Math.max(8, Math.min(inboxMenu.y, window.innerHeight - 56)) }}
+          onMouseLeave={() => setInboxMenu(null)}
+          role="menu"
+        >
+          <button type="button" role="menuitem" className="flex w-full items-center gap-2 rounded-md px-3 py-2 text-left text-sm text-rose-200 hover:bg-rose-400/10" onClick={() => handleDeleteGroupInboxItem(inboxMenu.group)}>
+            <FaTrash /> Delete
+          </button>
+        </div>
+      )}
     </div>
   );
 }

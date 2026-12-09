@@ -5,17 +5,24 @@ import {
   useRef,
   useState,
 } from "react";
-import { Link, useParams } from "react-router-dom";
+import { Link, useNavigate, useParams } from "react-router-dom";
 import { getRoleLabel } from "../utils/roles";
 import {
   FaArrowLeft,
   FaBan,
+  FaBell,
+  FaBellSlash,
+  FaEllipsisVertical,
   FaMagnifyingGlass,
   FaPaperclip,
   FaPaperPlane,
+  FaPhotoFilm,
+  FaTrash,
   FaUser,
+  FaUserPlus,
   FaUserGroup,
   FaUnlock,
+  FaXmark,
 } from "react-icons/fa6";
 import socket, { connectSocket } from "../socket";
 import {
@@ -26,7 +33,9 @@ import {
   sendMessage,
   deleteMessage,
   forwardMessage,
+  clearConversation,
 } from "../api/chatApi";
+import { addGroupMembers, getGroups } from "../api/groupApi";
 import { blockUser, getUserById, unblockUser } from "../api/userApi";
 import { getCurrentUserId } from "../utils/session";
 import { uploadUserFiles } from "../api/uploadApi";
@@ -67,6 +76,7 @@ const normalizeConversationResponse = (data) => {
 
 function Chat() {
   const { userId } = useParams();
+  const navigate = useNavigate();
   const currentUserId = getCurrentUserId();
   const hasActiveChat = Boolean(userId);
   const isSelfChat = hasActiveChat && currentUserId === userId;
@@ -78,6 +88,7 @@ function Chat() {
   const [activeUser, setActiveUser] = useState(null);
   const [conversationSearch, setConversationSearch] =
     useState("");
+  const [inboxMenu, setInboxMenu] = useState(null);
   const [message, setMessage] = useState("");
   const [selectedFiles, setSelectedFiles] = useState([]);
   const [uploadError, setUploadError] = useState("");
@@ -94,6 +105,92 @@ function Chat() {
   const [forwardingMessage, setForwardingMessage] = useState(null);
   const [forwarding, setForwarding] = useState(false);
   const [openReactionDetailsMessageId, setOpenReactionDetailsMessageId] = useState(null);
+  const [showChatOptions, setShowChatOptions] = useState(false);
+  const [showChatMedia, setShowChatMedia] = useState(false);
+  const [mutedChatIds, setMutedChatIds] = useState(() => {
+    try { return JSON.parse(localStorage.getItem("mutedChats") || "[]"); } catch { return []; }
+  });
+  const [showAddToGroups, setShowAddToGroups] = useState(false);
+  const [availableGroups, setAvailableGroups] = useState([]);
+  const [selectedGroupIds, setSelectedGroupIds] = useState([]);
+  const [addingToGroups, setAddingToGroups] = useState(false);
+  const activeChatMuted = mutedChatIds.includes(userId);
+  const chatMedia = useMemo(() => messages.flatMap((item) => item.attachments || []), [messages]);
+
+  const handleMuteChat = () => {
+    const next = activeChatMuted ? mutedChatIds.filter((id) => id !== userId) : [...mutedChatIds, userId];
+    setMutedChatIds(next);
+    localStorage.setItem("mutedChats", JSON.stringify(next));
+    setShowChatOptions(false);
+    window.dispatchEvent(new Event("founderverse:chat-updated"));
+  };
+
+  useEffect(() => {
+    setShowChatOptions(false);
+    setShowChatMedia(false);
+    setInboxMenu(null);
+  }, [userId]);
+
+  const handleClearConversation = async () => {
+    if (!userId || !window.confirm(`Clear your chat history with ${activeUser?.name || "this person"}? This only clears it for you.`)) return;
+    try {
+      await clearConversation(userId);
+      setMessages([]);
+      setConversations((current) => current.filter((person) => person._id !== userId));
+      setShowChatOptions(false);
+      window.dispatchEvent(new Event("founderverse:chat-updated"));
+    } catch (error) {
+      alert(error.response?.data?.message || "Could not clear this chat.");
+    }
+  };
+
+  const handleDeleteInboxConversation = async (person) => {
+    setInboxMenu(null);
+    try {
+      await clearConversation(person._id);
+      setConversations((current) => current.filter((item) => item._id !== person._id));
+      if (userId === person._id) {
+        setMessages([]);
+        navigate("/chat");
+      }
+      window.dispatchEvent(new Event("founderverse:chat-updated"));
+    } catch (error) {
+      alert(error.response?.data?.message || "Could not delete this chat from your inbox.");
+    }
+  };
+
+  const handleOpenAddToGroups = async () => {
+    if (!activeUser) return;
+    try {
+      const { data } = await getGroups();
+      setAvailableGroups(data.filter((group) => {
+        const canAdd = group.startupId
+          ? group.createdBy?._id === currentUserId && (group.startupId.founder?._id === activeUser._id || group.startupId.teamMembers?.some((member) => member._id === activeUser._id))
+          : group.admins?.some((admin) => admin._id === currentUserId);
+        return canAdd && !group.members.some((member) => member._id === activeUser._id);
+      }));
+      setSelectedGroupIds([]);
+      setShowAddToGroups(true);
+      setShowChatOptions(false);
+    } catch (error) {
+      alert(error.response?.data?.message || "Could not load your groups.");
+    }
+  };
+
+  const handleAddToGroups = async () => {
+    if (!activeUser || !selectedGroupIds.length) return;
+    setAddingToGroups(true);
+    try {
+      await Promise.all(selectedGroupIds.map((groupId) => addGroupMembers(groupId, [activeUser._id])));
+      setShowAddToGroups(false);
+      setSelectedGroupIds([]);
+      alert(`${activeUser.name} added to selected group${selectedGroupIds.length > 1 ? "s" : ""}.`);
+    } catch (error) {
+      alert(error.response?.data?.message || "Could not add this member to every selected group.");
+    } finally {
+      setAddingToGroups(false);
+    }
+  };
 
   const handleReact = async (messageId, emoji) => {
     try {
@@ -498,6 +595,13 @@ function Chat() {
       setOpenMessageMenuId(null);
     };
 
+    const handleConversationCleared = (data) => {
+      if (data.conversationUserId === userId) {
+        setMessages([]);
+        setConversations((current) => current.filter((person) => person._id !== userId));
+      }
+    };
+
     const handleBlockUpdate = (data) => {
       if (
         [data?.userA, data?.userB].includes(currentUserId) &&
@@ -514,6 +618,7 @@ function Chat() {
     socket.on("messages_read", handleReadUpdate);
     socket.on("message_reaction_updated", handleReactionUpdate);
     socket.on("message_deleted", handleMessageDeleted);
+    socket.on("conversation_cleared", handleConversationCleared);
     socket.on("user:block-updated", handleBlockUpdate);
     socket.on("connect", refreshAfterReconnect);
     window.addEventListener("focus", refreshAfterReconnect);
@@ -528,6 +633,7 @@ function Chat() {
       socket.off("messages_read", handleReadUpdate);
       socket.off("message_reaction_updated", handleReactionUpdate);
       socket.off("message_deleted", handleMessageDeleted);
+      socket.off("conversation_cleared", handleConversationCleared);
       socket.off("user:block-updated", handleBlockUpdate);
       socket.off("connect", refreshAfterReconnect);
       window.removeEventListener("focus", refreshAfterReconnect);
@@ -787,15 +893,22 @@ function Chat() {
                 </p>
               ) : (
                 filteredConversationUsers.map((user) => (
-                  <Link
+                  <div
                     key={user._id}
-                    to={`/chat/${user._id}`}
-                    className={`mb-2 flex items-center gap-3 rounded-lg border p-3 transition ${
-                      userId === user._id
-                        ? "border-cyan-300/50 bg-cyan-300/10"
-                        : "border-white/10 bg-white/5 hover:border-white/20 hover:bg-white/10"
-                    }`}
+                    className="relative mb-2"
+                    onContextMenu={(event) => {
+                      event.preventDefault();
+                      setInboxMenu({ id: user._id, x: event.clientX, y: event.clientY, person: user });
+                    }}
                   >
+                    <Link
+                      to={`/chat/${user._id}`}
+                      className={`flex items-center gap-3 rounded-lg border p-3 transition ${
+                        userId === user._id
+                          ? "border-cyan-300/50 bg-cyan-300/10"
+                          : "border-white/10 bg-white/5 hover:border-white/20 hover:bg-white/10"
+                      }`}
+                    >
                     <img
                       src={
                         user.photoURL ||
@@ -813,12 +926,13 @@ function Chat() {
                           getRoleLabel(user)}
                       </p>
                     </div>
-                    {user.unreadCount > 0 && (
+                    {user.unreadCount > 0 && !mutedChatIds.includes(user._id) && (
                       <span className="grid h-6 min-w-6 place-items-center rounded-full bg-rose-500 px-2 text-xs font-black text-white">
                         {user.unreadCount}
                       </span>
                     )}
-                  </Link>
+                    </Link>
+                  </div>
                 ))
               )}
             </div>
@@ -854,24 +968,16 @@ function Chat() {
                     {activeUser?.location || "Remote"}
                   </p>
                 </div>
-                {activeUser && (
-                  <button
-                    type="button"
-                    onClick={handleBlockToggle}
-                    disabled={updatingBlock}
-                    className={`btn ${activeUser.isBlockedByMe ? "btn-secondary" : "btn-danger"} ml-auto whitespace-nowrap`}
-                    title={activeUser.isBlockedByMe ? "Unblock this member" : "Block this member"}
-                  >
-                    {activeUser.isBlockedByMe ? <FaUnlock /> : <FaBan />}
-                    <span className="hidden sm:inline">
-                      {updatingBlock
-                        ? "Saving..."
-                        : activeUser.isBlockedByMe
-                          ? "Unblock"
-                          : "Block"}
-                    </span>
-                  </button>
-                )}
+                {activeUser && <div className="relative ml-auto" onMouseLeave={() => setShowChatOptions(false)}>
+                  <button type="button" onClick={() => setShowChatOptions((open) => !open)} aria-label="Chat options" aria-expanded={showChatOptions} className="btn btn-secondary icon-btn"><FaEllipsisVertical /></button>
+                  {showChatOptions && <div className="absolute right-0 top-full z-40 w-56 overflow-hidden rounded-xl border border-amber-400/25 bg-[#151116] p-1.5 shadow-2xl">
+                    <button type="button" className="flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-left text-sm hover:bg-amber-400/10" onClick={() => { setShowChatMedia((open) => !open); setShowChatOptions(false); }}><FaPhotoFilm /> Media</button>
+                    <button type="button" className="flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-left text-sm hover:bg-amber-400/10" onClick={handleMuteChat}>{activeChatMuted ? <FaBell /> : <FaBellSlash />}{activeChatMuted ? "Unmute" : "Mute"}</button>
+                    <button type="button" disabled={updatingBlock} className="flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-left text-sm hover:bg-amber-400/10 disabled:opacity-50" onClick={() => { setShowChatOptions(false); handleBlockToggle(); }}>{activeUser.isBlockedByMe ? <FaUnlock /> : <FaBan />}{activeUser.isBlockedByMe ? "Unblock" : "Block"}</button>
+                    <button type="button" className="flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-left text-sm hover:bg-amber-400/10" onClick={handleClearConversation}><FaTrash /> Clear Chat</button>
+                    <button type="button" className="flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-left text-sm hover:bg-amber-400/10" onClick={handleOpenAddToGroups}><FaUserPlus /> Add to Groups</button>
+                  </div>}
+                </div>}
               </header>
 
               {activeUser && (activeUser.isBlockedByMe || activeUser.hasBlockedMe) && (
@@ -881,6 +987,11 @@ function Chat() {
                     : "This member has blocked you. You can no longer access this conversation."}
                 </div>
               )}
+
+              {showChatMedia && <div className="border-b border-white/10 p-4">
+                <div className="mb-3 flex items-center justify-between"><h3 className="font-bold">Shared Media</h3><button type="button" aria-label="Close shared media" className="btn btn-secondary icon-btn" onClick={() => setShowChatMedia(false)}><FaXmark /></button></div>
+                {chatMedia.length ? <div className="flex max-h-64 flex-wrap gap-3 overflow-y-auto">{chatMedia.map((attachment, index) => <div key={`${attachment.url}-${index}`} className="max-w-48"><ChatMedia attachment={attachment} /></div>)}</div> : <p className="text-sm text-slate-400">No shared photos or videos yet.</p>}
+              </div>}
 
               <div
                 ref={messagesContainerRef}
@@ -1116,7 +1227,7 @@ function Chat() {
                       {selectedFiles.map((file, index) => (
                         <span key={`${file.name}-${index}`} className="flex items-center gap-2 rounded-lg border border-white/10 bg-white/5 px-3 py-2 text-xs">
                           {file.name}
-                          <button type="button" onClick={() => setSelectedFiles((files) => files.filter((_, fileIndex) => fileIndex !== index))} aria-label={`Remove ${file.name}`}>×</button>
+                      <button type="button" onClick={() => setSelectedFiles((files) => files.filter((_, fileIndex) => fileIndex !== index))} aria-label={`Remove ${file.name}`}>×</button>
                         </span>
                       ))}
                     </div>
@@ -1171,6 +1282,24 @@ function Chat() {
           )}
         </section>
       )}
+
+      {inboxMenu && (
+        <div
+          className="fixed z-[100] min-w-32 rounded-lg border border-white/15 bg-slate-900 p-1 shadow-2xl"
+          style={{ left: Math.max(8, Math.min(inboxMenu.x, window.innerWidth - 150)), top: Math.max(8, Math.min(inboxMenu.y, window.innerHeight - 56)) }}
+          onMouseLeave={() => setInboxMenu(null)}
+          role="menu"
+        >
+          <button
+            type="button"
+            role="menuitem"
+            className="flex w-full items-center gap-2 rounded-md px-3 py-2 text-left text-sm text-rose-200 hover:bg-rose-400/10"
+            onClick={() => handleDeleteInboxConversation(inboxMenu.person)}
+          >
+            <FaTrash /> Delete
+          </button>
+        </div>
+      )}
       {forwardingMessage && (
         <div className="fixed inset-0 z-[1500] grid place-items-center bg-black/75 p-4" onClick={() => !forwarding && setForwardingMessage(null)}>
           <section className="glass-panel w-full max-w-md p-5" role="dialog" aria-modal="true" aria-label="Forward message" onClick={(event) => event.stopPropagation()}>
@@ -1192,6 +1321,16 @@ function Chat() {
           </section>
         </div>
       )}
+      {showAddToGroups && <div className="fixed inset-0 z-[1400] grid place-items-center bg-black/75 p-4" onMouseDown={(event) => { if (event.target === event.currentTarget && !addingToGroups) setShowAddToGroups(false); }}>
+        <section className="glass-panel w-full max-w-md p-5" role="dialog" aria-modal="true" aria-label="Add member to groups">
+          <div className="mb-4 flex items-center justify-between"><h2 className="text-lg font-bold">Add {activeUser?.name} to Groups</h2><button type="button" className="btn btn-secondary icon-btn" aria-label="Close" onClick={() => setShowAddToGroups(false)} disabled={addingToGroups}><FaXmark /></button></div>
+          <div className="max-h-72 space-y-2 overflow-y-auto">
+            {availableGroups.map((group) => <label key={group._id} className="flex cursor-pointer items-center gap-3 rounded-lg border border-white/10 p-3 hover:bg-white/5"><input type="checkbox" checked={selectedGroupIds.includes(group._id)} onChange={() => setSelectedGroupIds((current) => current.includes(group._id) ? current.filter((id) => id !== group._id) : [...current, group._id])} /><span className="min-w-0 flex-1 truncate">{group.name}</span><span className="text-xs text-slate-400">{group.members.length} members</span></label>)}
+            {!availableGroups.length && <p className="py-6 text-center text-sm text-slate-400">There are no groups you can add this person to.</p>}
+          </div>
+          <div className="mt-4 flex justify-end gap-2"><button type="button" className="btn btn-secondary" onClick={() => setShowAddToGroups(false)} disabled={addingToGroups}>Cancel</button><button type="button" className="btn btn-primary" onClick={handleAddToGroups} disabled={addingToGroups || !selectedGroupIds.length}>{addingToGroups ? "Adding…" : "Add to selected"}</button></div>
+        </section>
+      </div>}
     </div>
   );
 }

@@ -7,6 +7,7 @@ const groupSchema = new mongoose.Schema(
     createdBy: { type: mongoose.Schema.Types.ObjectId, ref: "User", required: true },
     admins: [{ type: mongoose.Schema.Types.ObjectId, ref: "User" }],
     members: [{ type: mongoose.Schema.Types.ObjectId, ref: "User" }],
+    hiddenFor: [{ type: mongoose.Schema.Types.ObjectId, ref: "User" }],
     lastMessage: { type: String, default: "" },
     lastMessageAt: { type: Date, default: Date.now },
     lastMessageSender: { type: mongoose.Schema.Types.ObjectId, ref: "User", default: null },

@@ -8,6 +8,7 @@ const {
   removeGroupMember,
   leaveGroup,
   clearGroupChat,
+  deleteGroupInboxItem,
   setGroupLock,
   getGroupMessages,
   sendGroupMessage,
@@ -22,6 +23,7 @@ router.post("/:groupId/members", addGroupMembers);
 router.delete("/:groupId/members/:memberId", removeGroupMember);
 router.post("/:groupId/leave", leaveGroup);
 router.delete("/:groupId/messages", clearGroupChat);
+router.delete("/:groupId/inbox", deleteGroupInboxItem);
 router.patch("/:groupId/lock", setGroupLock);
 router.get("/:groupId/messages", getGroupMessages);
 router.post("/:groupId/messages", sendGroupMessage);

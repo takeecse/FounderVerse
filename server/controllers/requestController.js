@@ -111,7 +111,7 @@ const sendRequest = async (req, res) => {
       await Request.findOne({
         ...duplicateRequestQuery,
         status: {
-          $in: activeRequestStatuses,
+          $in: startup ? ["pending"] : activeRequestStatuses,
         },
       });
 
@@ -295,7 +295,7 @@ const getRequestStatus = async (req, res) => {
       Request.findOne({
         ...requestQuery,
         status: {
-          $in: activeRequestStatuses,
+          $in: startup ? ["pending"] : activeRequestStatuses,
         },
       })
         .sort({ createdAt: -1 })

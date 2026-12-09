@@ -18,6 +18,11 @@ import { getProfile } from "../api/userApi";
 import { getConversations } from "../api/chatApi";
 import { getNotifications } from "../api/notificationApi";
 import { getAdminOverview } from "../api/adminApi";
+import { getCurrentUserId } from "../utils/session";
+import {
+  playNotificationSound,
+  unlockNotificationSound,
+} from "../utils/notificationSound";
 import socket, {
   connectSocket,
   disconnectSocket,
@@ -69,9 +74,11 @@ function Navbar() {
         ]);
 
       setProfile(profileRes.data);
+      let mutedChatIds = [];
+      try { mutedChatIds = JSON.parse(localStorage.getItem("mutedChats") || "[]"); } catch { mutedChatIds = []; }
       setUnreadChats(
         conversationsRes.data.reduce(
-          (total, item) => total + (item.unreadCount || 0),
+          (total, item) => total + (mutedChatIds.includes(item._id) ? 0 : (item.unreadCount || 0)),
           0
         )
       );
@@ -174,6 +181,21 @@ function Navbar() {
     if (!loggedIn) return undefined;
 
     connectSocket();
+    const currentUserId = getCurrentUserId();
+
+    const handleIncomingMessage = (message) => {
+      if (message?.receiver === currentUserId && message?.sender !== currentUserId) {
+        let mutedChatIds = [];
+        try { mutedChatIds = JSON.parse(localStorage.getItem("mutedChats") || "[]"); } catch { /* Ignore invalid stored data. */ }
+        if (!mutedChatIds.includes(message.sender)) playNotificationSound();
+      }
+      refreshBadges();
+    };
+
+    const handleGroupMessage = (message) => {
+      const senderId = typeof message?.sender === "string" ? message.sender : message?.sender?._id;
+      if (senderId && senderId !== currentUserId) playNotificationSound();
+    };
 
     const refreshBadges = () => {
       connectSocket();
@@ -187,6 +209,7 @@ function Navbar() {
     };
 
     const handleNewNotification = (notification) => {
+      playNotificationSound();
       loadPrivateNavData();
       const notificationText = `${notification?.title || ""} ${notification?.message || ""}`;
       if (/verification|verified badge/i.test(notificationText)) {
@@ -200,7 +223,8 @@ function Navbar() {
 
     const handleAdminInboxUpdate = () => loadPrivateNavData();
 
-    socket.on("receive_message", refreshBadges);
+    socket.on("receive_message", handleIncomingMessage);
+    socket.on("group_message", handleGroupMessage);
     socket.on("messages_read", refreshBadges);
     socket.on("connect", refreshBadges);
     socket.on(
@@ -219,9 +243,12 @@ function Navbar() {
       "visibilitychange",
       handleVisibilityChange
     );
+    window.addEventListener("pointerdown", unlockNotificationSound, { once: true });
+    window.addEventListener("keydown", unlockNotificationSound, { once: true });
 
     return () => {
-      socket.off("receive_message", refreshBadges);
+      socket.off("receive_message", handleIncomingMessage);
+      socket.off("group_message", handleGroupMessage);
       socket.off("messages_read", refreshBadges);
       socket.off("connect", refreshBadges);
       socket.off(
@@ -240,6 +267,8 @@ function Navbar() {
         "visibilitychange",
         handleVisibilityChange
       );
+      window.removeEventListener("pointerdown", unlockNotificationSound);
+      window.removeEventListener("keydown", unlockNotificationSound);
     };
   }, [loggedIn, loadPrivateNavData]);
 
@@ -267,7 +296,7 @@ function Navbar() {
   };
 
   const navClass = ({ isActive }) =>
-    `inline-flex items-center gap-2 rounded-full px-4 py-2 text-sm font-bold transition ${isActive
+    `inline-flex items-center gap-2 whitespace-nowrap rounded-full px-3 py-2 text-sm font-bold transition ${isActive
       ? "bg-white/10 text-cyan-200"
       : "text-slate-300 hover:bg-white/10 hover:text-white"
     }`;
@@ -286,7 +315,7 @@ function Navbar() {
         <Link
           to="/"
           onClick={closeMenu}
-          className="site-brand flex items-center gap-3"
+          className="site-brand flex shrink-0 items-center gap-3"
         >
           <span className="grid h-10 w-10 place-items-center rounded-lg border border-cyan-300/30 bg-cyan-300/10 text-cyan-200 shadow-lg shadow-cyan-950/40">
             <FaRocket />
@@ -296,7 +325,7 @@ function Navbar() {
           </span>
         </Link>
 
-        <div className="hidden items-center gap-1 lg:flex">
+        <div className="site-nav-links hidden items-center gap-1 2xl:flex">
           <NavLink to="/" className={navClass}>
             Home
           </NavLink>
@@ -311,19 +340,19 @@ function Navbar() {
           ))}
         </div>
 
-        <div className="hidden items-center gap-3 lg:flex">
+        <div className="site-nav-actions hidden shrink-0 items-center gap-2 2xl:flex">
           {loggedIn ? (
             <>
               <div
                 id="desktop-account-navigation"
-                className={`flex items-center gap-3 overflow-hidden transition-all duration-200 ease-out ${open
-                  ? "max-w-0 opacity-0"
-                  : "max-w-[760px] opacity-100"
+                className={`flex shrink-0 items-center gap-2 transition-all duration-200 ease-out ${open
+                  ? "max-w-0 overflow-hidden opacity-0"
+                  : "max-w-[1100px] opacity-100"
                   }`}
               >
                 <Link
                   to="/chat"
-                  className="nav-action-with-badge btn btn-secondary relative whitespace-nowrap pr-8"
+                  className="nav-action-with-badge btn btn-secondary relative shrink-0 whitespace-nowrap pr-8"
                   title="Chat"
                 >
                   <FaComments />
@@ -336,7 +365,7 @@ function Navbar() {
                 </Link>
                 <Link
                   to="/groups"
-                  className="btn btn-secondary relative whitespace-nowrap"
+                  className="btn btn-secondary relative shrink-0 whitespace-nowrap"
                   title="Group Chats"
                 >
                   <FaUserGroup />
@@ -344,7 +373,7 @@ function Navbar() {
                 </Link>
                 <Link
                   to="/notifications"
-                  className="nav-action-with-badge btn btn-secondary icon-btn relative"
+                  className="nav-action-with-badge btn btn-secondary icon-btn relative shrink-0"
                   title="Notifications"
                 >
                   <FaBell />
@@ -358,7 +387,7 @@ function Navbar() {
                 {profile?.isAdmin && (
                   <Link
                     to="/admin"
-                    className="nav-action-with-badge btn btn-secondary relative whitespace-nowrap pr-8"
+                    className="nav-action-with-badge btn btn-secondary relative shrink-0 whitespace-nowrap pr-8"
                   >
                     Admin
                     {unreadAdminTasks > 0 && <span className="nav-badge">{badgeLabel(unreadAdminTasks)}</span>}
@@ -367,14 +396,14 @@ function Navbar() {
                 {profile?.isSystem && (
                   <Link
                     to="/system"
-                    className="btn btn-secondary whitespace-nowrap"
+                    className="btn btn-secondary shrink-0 whitespace-nowrap"
                   >
                     System
                   </Link>
                 )}
                 <Link
                   to="/profile"
-                  className="btn btn-secondary whitespace-nowrap"
+                  className="btn btn-secondary shrink-0 whitespace-nowrap"
                 >
                   {profile?.photoURL || firebaseUser?.photoURL ? (
                     <img
@@ -397,7 +426,7 @@ function Navbar() {
                 <button
                   type="button"
                   onClick={handleLogout}
-                  className="btn btn-secondary icon-btn"
+                  className="btn btn-secondary icon-btn shrink-0"
                   title="Log out"
                 >
                   <FaArrowRightFromBracket />
@@ -406,7 +435,7 @@ function Navbar() {
               <button
                 type="button"
                 onClick={() => setOpen((value) => !value)}
-                className="btn btn-secondary icon-btn relative"
+                className="btn btn-secondary icon-btn relative shrink-0"
                 title="Toggle account navigation"
                 aria-expanded={!open}
                 aria-controls="desktop-account-navigation"
@@ -440,7 +469,7 @@ function Navbar() {
         <button
           type="button"
           onClick={() => setOpen((value) => !value)}
-          className="nav-toggle nav-toggle-mobile relative"
+          className="nav-toggle nav-toggle-mobile relative shrink-0 2xl:hidden"
           title="Toggle navigation"
           aria-expanded={open}
           aria-controls="mobile-navigation"
@@ -456,7 +485,7 @@ function Navbar() {
 
       <div
         id="mobile-navigation"
-        className={`glass-panel mx-auto flex max-w-7xl flex-col gap-2 overflow-hidden p-3 transition-all duration-200 ease-out lg:hidden ${open
+        className={`glass-panel mx-auto flex max-w-7xl flex-col gap-2 overflow-hidden p-3 transition-all duration-200 ease-out 2xl:hidden ${open
           ? "mt-3 max-h-[720px] opacity-100"
           : "max-h-0 border-transparent py-0 opacity-0"
           }`}

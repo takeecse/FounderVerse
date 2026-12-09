@@ -23,6 +23,7 @@ const chatSchema = new mongoose.Schema(
 
     deletedBy: { type: mongoose.Schema.Types.ObjectId, ref: "User", default: null },
     deletedAt: { type: Date, default: null },
+    hiddenFor: [{ type: mongoose.Schema.Types.ObjectId, ref: "User" }],
     isForwarded: { type: Boolean, default: false },
 
     isRead: {

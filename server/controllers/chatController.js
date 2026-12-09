@@ -58,6 +58,7 @@ const markConversationMessagesRead = async (
     {
       sender: conversationUserId,
       receiver: req.user.id,
+      hiddenFor: { $ne: req.user.id },
       isRead: { $ne: true },
     },
     {
@@ -187,6 +188,7 @@ const getConversation = async (req, res) => {
     );
 
     const baseQuery = {
+      hiddenFor: { $ne: req.user.id },
       $or: [
         {
           sender: req.user.id,
@@ -435,6 +437,7 @@ const getConversations = async (req, res) => {
     const summaries = await Chat.aggregate([
       {
         $match: {
+          hiddenFor: { $ne: userObjectId },
           $or: [
             { sender: userObjectId },
             { receiver: userObjectId },
@@ -520,10 +523,29 @@ const getConversations = async (req, res) => {
   }
 };
 
+const clearConversation = async (req, res) => {
+  try {
+    const { userId } = req.params;
+    if (!isValidId(userId) || userId === req.user.id) return res.status(400).json({ message: "Choose a valid conversation." });
+    const currentUser = await User.findById(req.user.id).select("blockedUsers");
+    const otherUser = await User.findById(userId).select("blockedUsers");
+    if (!currentUser || !otherUser) return res.status(404).json({ message: "Conversation member not found." });
+    const result = await Chat.updateMany(
+      { $or: [{ sender: req.user.id, receiver: userId }, { sender: userId, receiver: req.user.id }], hiddenFor: { $ne: req.user.id } },
+      { $addToSet: { hiddenFor: req.user.id } }
+    );
+    req.app.get("io")?.to(`user:${req.user.id}`).emit("conversation_cleared", { conversationUserId: userId });
+    res.json({ clearedCount: result.modifiedCount });
+  } catch (error) {
+    res.status(500).json({ message: error.message });
+  }
+};
+
 module.exports = {
   sendMessage,
   getConversation,
   getConversations,
+  clearConversation,
   markConversationRead,
   reactToMessage,
   deleteMessage,
