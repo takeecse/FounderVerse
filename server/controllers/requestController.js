@@ -6,6 +6,7 @@ const {
   createNotification,
 } = require("./notificationController");
 const { canManageStartup } = require("../utils/startupAccess");
+const { addStartupMemberToGroup } = require("../utils/startupGroup");
 
 const USERNAME_PATTERN = /^[a-z0-9][a-z0-9_.]{2,23}$/;
 
@@ -443,6 +444,7 @@ const acceptRequest = async (req, res) => {
 
       request.status = "accepted";
       await Promise.all([startup.save(), request.save()]);
+      await addStartupMemberToGroup(startup, req.user.id, req.app.get("io"));
       await createNotification(req, {
         user: request.sender,
         title: "Startup invitation accepted",
@@ -468,6 +470,7 @@ const acceptRequest = async (req, res) => {
         startup.teamMemberRoles.push({ user: request.sender, role: "Member", addedBy: req.user.id });
       }
       await startup.save();
+      await addStartupMemberToGroup(startup, request.sender, req.app.get("io"));
     }
 
     await request.save();

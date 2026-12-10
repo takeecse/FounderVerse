@@ -1,15 +1,28 @@
 import { useCallback, useEffect, useState } from "react";
 import { Link } from "react-router-dom";
-import { FaBell, FaCheck } from "react-icons/fa6";
+import { FaBell, FaCheck, FaVolumeHigh, FaVolumeXmark } from "react-icons/fa6";
 import {
   getNotifications,
   markAllNotificationsRead,
 } from "../api/notificationApi";
 import socket, { connectSocket } from "../socket";
+import {
+  isNotificationSoundEnabled,
+  playNotificationSound,
+  setNotificationSoundEnabled,
+} from "../utils/notificationSound";
 
 function Notifications() {
   const [notifications, setNotifications] =
     useState([]);
+  const [soundEnabled, setSoundEnabled] = useState(isNotificationSoundEnabled);
+
+  const toggleNotificationSound = () => {
+    const nextValue = !soundEnabled;
+    setSoundEnabled(nextValue);
+    setNotificationSoundEnabled(nextValue);
+    if (nextValue) playNotificationSound();
+  };
 
   const markVisibleNotificationsRead = useCallback(
     async () => {
@@ -115,6 +128,22 @@ function Notifications() {
           Dashboard
         </Link>
       </div>
+
+      <section className="glass-panel mb-5 flex flex-wrap items-center justify-between gap-4 p-4 sm:p-5">
+        <div>
+          <h2 className="font-bold">Message and notification sounds</h2>
+          <p className="mt-1 text-sm text-slate-400">Play a soft chime for new direct messages, group messages, and notifications.</p>
+        </div>
+        <button
+          type="button"
+          className="btn btn-secondary"
+          aria-pressed={soundEnabled}
+          onClick={toggleNotificationSound}
+        >
+          {soundEnabled ? <FaVolumeHigh /> : <FaVolumeXmark />}
+          Sounds {soundEnabled ? "on" : "off"}
+        </button>
+      </section>
 
       {notifications.length === 0 ? (
         <section className="glass-panel p-8 text-center">

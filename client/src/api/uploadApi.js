@@ -11,6 +11,9 @@ const MIME_BY_EXTENSION = {
   png: "image/png",
   txt: "text/plain",
   webp: "image/webp",
+  mp4: "video/mp4",
+  webm: "video/webm",
+  mov: "video/quicktime",
 };
 
 export const getUploadContentType = (file) => {
@@ -21,7 +24,7 @@ export const getUploadContentType = (file) => {
 
 const getUploadError = (error) =>
   (error.response?.status === 413
-    ? "Each file must be 8 MB or smaller."
+    ? "The file is larger than the upload limit."
     : error.response?.status === 401
       ? "Your sign-in expired. Sign in again before uploading files."
       : error.response?.data?.message) ||
@@ -51,7 +54,7 @@ export const uploadUserFiles = async ({
       throw new Error(`${file.name} is not a supported file type.`);
     }
     if (file.size <= 0 || file.size > maxFileSize) {
-      throw new Error(`${file.name} must be 8 MB or smaller.`);
+      throw new Error(`${file.name} must be ${Math.round(maxFileSize / (1024 * 1024))} MB or smaller.`);
     }
     return { file, contentType };
   });
@@ -97,7 +100,7 @@ export const uploadUserFiles = async ({
       transferredByFile[index] = file.size;
       results[index] = response.data;
     } catch (error) {
-      throw new Error(getUploadError(error));
+      throw new Error(getUploadError(error), { cause: error });
     }
   };
 
@@ -109,11 +112,7 @@ export const uploadUserFiles = async ({
     }
   };
 
-  try {
-    await Promise.all(Array.from({ length: Math.min(2, uploads.length) }, worker));
-  } catch (error) {
-    throw error;
-  }
+  await Promise.all(Array.from({ length: Math.min(2, uploads.length) }, worker));
 
   onProgress?.({ phase: "saving", percent: 100 });
   return results;

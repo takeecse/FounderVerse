@@ -10,6 +10,7 @@ const {
   isStartupAdmin,
   isStartupFounder,
 } = require("../utils/startupAccess");
+const { ensureStartupGroup, removeStartupMemberFromGroup, removeStartupGroups } = require("../utils/startupGroup");
 
 const publishedStartupFilter = {
   $or: [
@@ -77,6 +78,7 @@ const expiredIds = expiredStartups.map((startup) => startup._id);
   });
 
   await closePendingStartupVerifications(expiredIds);
+  await removeStartupGroups(expiredStartups.map((startup) => startup._id));
   return result.deletedCount || 0;
 };
 
@@ -122,6 +124,11 @@ const createStartup = async (req, res) => {
       isHiring,
 
       founder: req.user.id,
+    });
+
+    const startupGroup = await ensureStartupGroup(startup);
+    startupGroup.members.forEach((memberId) => {
+      req.app.get("io")?.to(`user:${memberId}`).emit("group_updated", { groupId: startupGroup._id.toString() });
     });
 
     await User.updateOne(
@@ -550,6 +557,7 @@ const deleteStartup = async (req, res) => {
 
     await startup.deleteOne();
     await closePendingStartupVerifications([startup._id]);
+    await removeStartupGroups([startup._id]);
 
     res.json({
       message: "Startup deleted",
@@ -599,6 +607,7 @@ const removeTeamMember = async (req, res) => {
     );
 
     await startup.save();
+    await removeStartupMemberFromGroup(startup._id, req.params.memberId, req.app.get("io"));
 
     res.json({
       message: "Member removed",

@@ -61,7 +61,7 @@ function Hero() {
 
   return (
     <>
-      <section className="relative min-h-[calc(100vh-92px)] overflow-hidden bg-black">
+      <section className="hero-section relative min-h-[calc(100vh-92px)] overflow-hidden">
         <div className="hero-static-visual pointer-events-none absolute inset-0" aria-hidden="true">
           {show3D && (
             <Suspense fallback={null}>
@@ -69,8 +69,8 @@ function Hero() {
             </Suspense>
           )}
         </div>
-        <div className="pointer-events-none absolute inset-0 bg-[linear-gradient(90deg,rgba(0,0,0,0.98),rgba(0,0,0,0.78)_38%,rgba(0,0,0,0.16)_68%,rgba(0,0,0,0.7))]" />
-        <div className="pointer-events-none absolute inset-0 bg-[linear-gradient(180deg,rgba(0,0,0,0.08),rgba(0,0,0,0.72))]" />
+        <div className="hero-overlay-left pointer-events-none absolute inset-0" />
+        <div className="hero-overlay-bottom pointer-events-none absolute inset-0" />
 
         <div className="page-shell page-wide relative z-10 flex min-h-[calc(100vh-92px)] items-center pb-28 pt-14">
           <div className="max-w-3xl">
@@ -87,7 +87,7 @@ function Hero() {
               initial={{ opacity: 0, y: 30 }}
               animate={{ opacity: 1, y: 0 }}
               transition={{ delay: 0.08, duration: 0.7 }}
-              className="max-w-4xl text-[clamp(3rem,8vw,7.5rem)] font-black leading-[0.88] tracking-normal"
+              className="hero-title max-w-4xl text-[clamp(3rem,8vw,7.5rem)] font-black leading-[0.96] tracking-normal"
             >
               Founder<span className="text-gradient">Verse</span>
             </motion.h1>
@@ -140,9 +140,9 @@ function Hero() {
           {signals.map((signal) => (
             <div
               key={signal.value}
-              className="glass-card p-6"
+              className="glass-card hero-signal-card p-6"
             >
-              <div className="mb-5 grid h-11 w-11 place-items-center rounded-lg bg-cyan-300/10 text-cyan-200">
+              <div className="hero-signal-icon mb-5 grid h-11 w-11 place-items-center rounded-lg bg-cyan-300/10 text-cyan-200">
                 {signal.icon}
               </div>
               <h2 className="text-2xl font-black">

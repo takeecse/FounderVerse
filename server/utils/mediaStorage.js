@@ -43,7 +43,7 @@ const validateMediaAttachments = async (
       !name ||
       !Number.isFinite(size) ||
       size <= 0 ||
-      size > 8 * 1024 * 1024
+      size > (purpose === "chat" ? 50 : 8) * 1024 * 1024
     ) {
       return null;
     }

@@ -535,17 +535,17 @@ function PostCard({ post, onPostChange, initiallyExpanded = false }) {
       </div>
 
       <div className="post-card-actions">
-        <button type="button" aria-pressed={reaction === "like"} disabled={reactionBusy} onClick={() => handleReaction("like")} className={reaction === "like" ? "post-reaction-active" : ""}>
-          <FaThumbsUp /> Like <span>{likeCount}</span>
+        <button type="button" aria-label={`Like this post (${likeCount})`} aria-pressed={reaction === "like"} disabled={reactionBusy} onClick={() => handleReaction("like")} className={reaction === "like" ? "post-reaction-active" : ""}>
+          <FaThumbsUp /> <span aria-hidden="true">{likeCount}</span>
         </button>
-        <button type="button" aria-pressed={reaction === "dislike"} disabled={reactionBusy} onClick={() => handleReaction("dislike")} className={reaction === "dislike" ? "post-reaction-active" : ""}>
-          <FaThumbsDown /> Dislike <span>{dislikeCount}</span>
+        <button type="button" aria-label={`Dislike this post (${dislikeCount})`} aria-pressed={reaction === "dislike"} disabled={reactionBusy} onClick={() => handleReaction("dislike")} className={reaction === "dislike" ? "post-reaction-active" : ""}>
+          <FaThumbsDown /> <span aria-hidden="true">{dislikeCount}</span>
         </button>
-        <button type="button" onClick={handleOpenCommentComposer} aria-expanded={commentComposerOpen}>
-          <FaComment /> Comment
+        <button type="button" aria-label={`Comment on this post (${commentCount})`} onClick={handleOpenCommentComposer} aria-expanded={commentComposerOpen}>
+          <FaComment />
         </button>
-        <button type="button" onClick={() => { setShareCopied(false); setShareOpen(true); }}>
-          <FaShareNodes /> Share
+        <button type="button" aria-label="Share this post" onClick={() => { setShareCopied(false); setShareOpen(true); }}>
+          <FaShareNodes />
         </button>
       </div>
 

@@ -43,7 +43,7 @@ function Profile() {
   }, []);
 
   useEffect(() => {
-    fetchProfile();
+    queueMicrotask(() => fetchProfile());
     window.addEventListener("founderverse:verification-updated", fetchProfile);
 
     return () => window.removeEventListener("founderverse:verification-updated", fetchProfile);

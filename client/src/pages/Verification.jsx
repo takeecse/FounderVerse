@@ -116,7 +116,7 @@ function Verification({ subjectType = "user" }) {
   }, [requestedStartupId]);
 
   useEffect(() => {
-    loadVerification();
+    queueMicrotask(() => loadVerification());
     window.addEventListener("founderverse:verification-updated", loadVerification);
     return () => window.removeEventListener("founderverse:verification-updated", loadVerification);
   }, [loadVerification]);
