@@ -93,7 +93,7 @@ function PostFeed() {
   }, []);
 
   useEffect(() => {
-    loadFeed();
+    queueMicrotask(() => loadFeed());
   }, [loadFeed]);
 
   const handlePostCreated = (post) => {

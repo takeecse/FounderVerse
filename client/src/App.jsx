@@ -29,6 +29,7 @@ const Notifications = lazy(() => import("./pages/Notifications"));
 const Verification = lazy(() => import("./pages/Verification"));
 const StartupVerification = lazy(() => import("./pages/StartupVerification"));
 const Chat = lazy(() => import("./pages/Chat"));
+const Groups = lazy(() => import("./pages/Groups"));
 const Connections = lazy(() => import("./pages/Connections"));
 const SharedPost = lazy(() => import("./pages/SharedPost"));
 import Navbar from "./components/Navbar";
@@ -41,16 +42,15 @@ const privatePage = (page) => (
 
 function AppLayout() {
   const location = useLocation();
-  const [lowPerformance, setLowPerformance] = useState(false);
+  const [lowPerformance] = useState(isLowPerformanceDevice);
   const isProfileCompletion =
     location.pathname === "/complete-profile";
 
   useEffect(() => {
-    const shouldReduceEffects = isLowPerformanceDevice();
-    setLowPerformance(shouldReduceEffects);
+    const shouldReduceEffects = lowPerformance;
     document.documentElement.classList.toggle("low-performance-mode", shouldReduceEffects);
     return () => document.documentElement.classList.remove("low-performance-mode");
-  }, []);
+  }, [lowPerformance]);
 
   return (
     <div
@@ -148,6 +148,14 @@ function AppLayout() {
             <Route
               path="/chat/:userId"
               element={privatePage(<Chat />)}
+            />
+            <Route
+              path="/groups"
+              element={privatePage(<Groups />)}
+            />
+            <Route
+              path="/groups/:groupId"
+              element={privatePage(<Groups />)}
             />
             </Routes>
           </Suspense>

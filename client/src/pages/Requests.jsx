@@ -48,7 +48,7 @@ function Requests() {
   }, []);
 
   useEffect(() => {
-    fetchRequests();
+    queueMicrotask(() => fetchRequests());
   }, [fetchRequests]);
 
   const handleAccept = async (id) => {

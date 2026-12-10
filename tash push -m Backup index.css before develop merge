@@ -1,0 +1,30 @@
+*   [33m18d1773[m[33m ([m[1;31morigin/develop[m[33m)[m Merge pull request #2 from takeecse/ashik
+[31m|[m[32m\[m  
+[31m|[m * [33me7c1e0d[m[33m ([m[1;31morigin/ashik[m[33m)[m update admin, request and startup controllers
+[31m|[m[31m/[m  
+[31m|[m * [33mcf67b08[m[33m ([m[1;36mHEAD[m[33m -> [m[1;32msalman[m[33m, [m[1;31morigin/salman[m[33m)[m feat: update chat and feed system
+[31m|[m * [33m6f70d2c[m wip: save chat system progress
+[31m|[m *   [33m4f36980[m merge develop into salman
+[31m|[m [34m|[m[31m\[m  
+[31m|[m [34m|[m[31m/[m  
+[31m|[m[31m/[m[34m|[m   
+* [34m|[m [33m1e0cf13[m fix: improve post system
+* [34m|[m [33m0960ad3[m feat: update feed system
+[35m|[m * [33m7912cba[m wip: save chat system progress
+[35m|[m[35m/[m  
+* [33mc34e7ad[m feat: implement post and verification systems
+*   [33mab97c1f[m Merge pull request #1 from takeecse/ashik
+[36m|[m[1;31m\[m  
+[36m|[m * [33mbb03f33[m feat: add startup recommendation system
+[36m|[m[36m/[m  
+[36m|[m * [33mdbda1e6[m[33m ([m[1;35mrefs/stash[m[33m)[m On salman: Backup Salman local changes
+[36m|[m[36m/[m[1;33m|[m 
+[36m|[m * [33m9db234c[m index on salman: bd50b2c fix: resolve profile onboarding and redirect
+[36m|[m[36m/[m  
+* [33mbd50b2c[m fix: resolve profile onboarding and redirect
+* [33m9abefff[m[33m ([m[1;31morigin/tanjim[m[33m)[m feat: update stakeholder roles and admin architecture
+* [33maf3ba49[m[33m ([m[1;31morigin/main[m[33m, [m[1;31morigin/HEAD[m[33m, [m[1;32mmain[m[33m, [m[1;32mdevelop[m[33m)[m fix: resolve create profile page issue
+* [33mfae179b[m Fix Real Time Chat Response
+* [33m3c959c0[m Fix search bar functionality
+* [33mbb91797[m Fix real-time chat and notifications
+* [33ma61453f[m feat: update FounderVerse branding and UI

@@ -24,14 +24,18 @@ const SUPPORTED_FILE_TYPES = new Set([
 const fileKey = (file) => `${file.name}:${file.size}:${file.lastModified}`;
 
 function ReportAttachmentItem({ file, onRemove }) {
-  const [previewUrl, setPreviewUrl] = useState("");
   const isImage = file.type.startsWith("image/");
+  const [previewUrl, setPreviewUrl] = useState("");
 
   useEffect(() => {
     if (!isImage) return undefined;
     const url = URL.createObjectURL(file);
-    setPreviewUrl(url);
-    return () => URL.revokeObjectURL(url);
+    let active = true;
+    queueMicrotask(() => { if (active) setPreviewUrl(url); });
+    return () => {
+      active = false;
+      URL.revokeObjectURL(url);
+    };
   }, [file, isImage]);
 
   const sizeLabel = file.size >= 1024 * 1024

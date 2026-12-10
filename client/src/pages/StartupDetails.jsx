@@ -26,6 +26,7 @@ import {
 import ReportTargetButton from "../components/ReportTargetButton";
 import PostComposer from "../components/PostComposer";
 import PostTimeline from "../components/PostTimeline";
+import { getStartupGroup } from "../api/groupApi";
 import {
   getCurrentUserId,
   isAuthenticated,
@@ -42,6 +43,7 @@ function StartupDetails() {
   const navigate = useNavigate();
   const currentUserId = getCurrentUserId();
   const [startup, setStartup] = useState(null);
+  const [startupGroup, setStartupGroup] = useState(null);
   const [requestMessage, setRequestMessage] =
     useState("");
   const [requestStatus, setRequestStatus] =
@@ -60,8 +62,23 @@ function StartupDetails() {
   useEffect(() => {
     const fetchStartup = async () => {
       try {
+        setStartupGroup(null);
         const res = await getStartupById(id);
         setStartup(res.data);
+
+        const viewerIsMember = res.data.founder?._id === currentUserId ||
+          res.data.teamMembers?.some((member) => String(member._id || member) === String(currentUserId));
+        if (isAuthenticated() && viewerIsMember) {
+          try {
+            const groupResponse = await getStartupGroup(res.data._id);
+            setStartupGroup(groupResponse.data);
+          } catch (groupError) {
+            console.error(groupError);
+            setStartupGroup(null);
+          }
+        } else {
+          setStartupGroup(null);
+        }
 
         if (
           isAuthenticated() &&
@@ -98,8 +115,7 @@ function StartupDetails() {
     startup?.teamMembers?.some(
       (member) => (member._id || member) === currentUserId
     ) ||
-    requestStatus === "member" ||
-    requestStatus === "accepted";
+    requestStatus === "member";
   const hasPendingRequest = requestStatus === "pending";
   const isBanned = startup?.moderationStatus === "banned";
   const getTeamMembership = (memberId) => startup?.teamMemberRoles?.find((membership) =>
@@ -592,9 +608,10 @@ function StartupDetails() {
         </div>
 
         <div className="glass-card p-6">
-          <h2 className="text-2xl font-black">
-            Team Members
-          </h2>
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <h2 className="text-2xl font-black">Team Members</h2>
+            {startupGroup && <Link to={`/groups/${startupGroup._id}`} className="btn btn-secondary"><FaComments /> Open team chat</Link>}
+          </div>
           <div className="mt-5 grid gap-3">
             {startup.teamMembers.length === 0 ? (
               <p className="text-slate-400">

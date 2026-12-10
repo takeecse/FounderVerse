@@ -53,7 +53,7 @@ function SystemDashboard() {
   }, []);
 
   useEffect(() => {
-    loadSystem();
+    queueMicrotask(() => loadSystem());
   }, [loadSystem]);
 
   const handleAccessChange = async (account) => {

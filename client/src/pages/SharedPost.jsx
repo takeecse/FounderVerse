@@ -5,31 +5,31 @@ import { getPostById } from "../api/postApi";
 
 function SharedPost() {
   const { postId } = useParams();
-  const [post, setPost] = useState(null);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState("");
+  const [result, setResult] = useState({ postId: null, post: null, loading: true, error: "" });
 
   useEffect(() => {
     let mounted = true;
-    setLoading(true);
-    setError("");
-    setPost(null);
-
     getPostById(postId)
       .then((response) => {
-        if (mounted) setPost(response.data);
+        if (mounted) setResult({ postId, post: response.data, loading: false, error: "" });
       })
       .catch((requestError) => {
         if (mounted) {
-          setError(requestError.response?.data?.message || "This post is unavailable.");
+          setResult({
+            postId,
+            post: null,
+            loading: false,
+            error: requestError.response?.data?.message || "This post is unavailable.",
+          });
         }
-      })
-      .finally(() => {
-        if (mounted) setLoading(false);
       });
 
     return () => { mounted = false; };
   }, [postId]);
+
+  const currentResult = result.postId === postId
+    ? result
+    : { post: null, loading: true, error: "" };
 
   return (
     <section className="page-shell post-share-page">
@@ -41,14 +41,14 @@ function SharedPost() {
         <Link to="/" className="btn btn-secondary">Explore FounderVerse</Link>
       </div>
 
-      {loading ? (
+      {currentResult.loading ? (
         <div className="glass-card post-share-state">Loading post…</div>
-      ) : post ? (
-        <PostCard post={post} initiallyExpanded />
+      ) : currentResult.post ? (
+        <PostCard post={currentResult.post} initiallyExpanded />
       ) : (
         <div className="glass-card post-share-state" role="status">
           <h2>Post unavailable</h2>
-          <p>{error}</p>
+          <p>{currentResult.error}</p>
           <Link to="/" className="btn btn-primary">Go to FounderVerse</Link>
         </div>
       )}

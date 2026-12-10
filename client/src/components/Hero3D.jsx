@@ -15,12 +15,12 @@ import {
 } from "three";
 
 const GOLDEN_ANGLE = Math.PI * (3 - Math.sqrt(5));
-const CYAN = "#72b8ff";
-const ELECTRIC_BLUE = "#3b82ff";
-const MINT = "#3180e3";
-const GOLD = "#9bc8ff";
-const WHITE = "#dbeafe";
-const VIOLET = "#10295f";
+const CYAN = "#757992";
+const ELECTRIC_BLUE = "#EE8B1A";
+const MINT = "#B19564";
+const VIOLET_ACCENT = "#A41917";
+const WHITE = "#F1E3C8";
+const VIOLET = "#0E0F15";
 
 const clamp = (value, min, max) =>
   Math.min(max, Math.max(min, value));
@@ -39,11 +39,11 @@ const makePlanetTexture = () => {
 
   const context = canvas.getContext("2d");
   const ocean = context.createLinearGradient(0, 0, 0, canvas.height);
-  ocean.addColorStop(0, "#0e2a57");
-  ocean.addColorStop(0.22, "#1a4d96");
-  ocean.addColorStop(0.52, "#2861b0");
-  ocean.addColorStop(0.8, "#1a4d96");
-  ocean.addColorStop(1, "#0e2a57");
+  ocean.addColorStop(0, "#0E0F15");
+  ocean.addColorStop(0.22, "#292A36");
+  ocean.addColorStop(0.52, "#41424F");
+  ocean.addColorStop(0.8, "#292A36");
+  ocean.addColorStop(1, "#0E0F15");
   context.fillStyle = ocean;
   context.fillRect(0, 0, canvas.width, canvas.height);
 
@@ -81,8 +81,8 @@ const makePlanetTexture = () => {
       );
     });
     context.closePath();
-    context.fillStyle = index % 2 === 0 ? "#3975c9" : "#2e65b7";
-    context.shadowColor = "#1c58a3";
+    context.fillStyle = index % 2 === 0 ? "#EE8B1A" : "#A41917";
+    context.shadowColor = "#757992";
     context.shadowBlur = 9;
     context.fill();
     context.shadowBlur = 0;
@@ -92,8 +92,8 @@ const makePlanetTexture = () => {
     const x = randomFrom(index + 121) * canvas.width;
     const y = randomFrom(index + 823) * canvas.height;
     context.fillStyle = index % 3 === 0
-      ? "rgba(89, 151, 231, 0.035)"
-      : "rgba(0, 4, 19, 0.055)";
+      ? "rgba(177, 149, 100, 0.045)"
+      : "rgba(0, 0, 0, 0.075)";
     context.fillRect(x, y, 1 + (index % 3), 1);
   }
 
@@ -397,7 +397,7 @@ const TWINKLE_FRAGMENT_SHADER = `
   }
 `;
 
-function TwinklingPoints({ points, color = "#a9ceff" }) {
+function TwinklingPoints({ points, color = "#B19564" }) {
   const pointsRef = useRef(null);
   const geometry = useMemo(() => {
     const positions = new Float32Array(points.length * 3);
@@ -462,7 +462,7 @@ function BackgroundSparkles() {
     []
   );
 
-  return <TwinklingPoints points={points} color="#8bbaff" />;
+  return <TwinklingPoints points={points} color="#B19564" />;
 }
 
 function NebulaClouds() {
@@ -566,7 +566,7 @@ function PlanetAtmosphere({ radius }) {
         <sphereGeometry args={[radius, 96, 96]} />
         <shaderMaterial
           uniforms={{
-            glowColor: { value: new Color("#3d91ff") },
+            glowColor: { value: new Color("#757992") },
             strength: { value: 1.24 },
           }}
           vertexShader={`
@@ -605,7 +605,7 @@ function PlanetAtmosphere({ radius }) {
         <sphereGeometry args={[radius, 64, 64]} />
         <shaderMaterial
           uniforms={{
-            glowColor: { value: new Color("#2874e8") },
+            glowColor: { value: new Color("#A41917") },
             strength: { value: 0.31 },
           }}
           vertexShader={`
@@ -701,7 +701,7 @@ function NetworkGlobe({
   techDetail = "rich",
 }) {
   const groupRef = useRef(null);
-  const surfaceTexture = useMemo(makePlanetTexture, []);
+  const surfaceTexture = useMemo(() => makePlanetTexture(), []);
   useEffect(() => () => surfaceTexture.dispose(), [surfaceTexture]);
   const nodes = useMemo(
     () => makeSphereNodes(count, radius, phase),
@@ -818,8 +818,8 @@ function NetworkGlobe({
         <sphereGeometry args={[radius * 0.985, 128, 128]} />
         <meshPhysicalMaterial
           map={surfaceTexture}
-          color="#ffffff"
-          emissive="#164783"
+          color="#F1E3C8"
+          emissive="#A41917"
           emissiveIntensity={0.34}
           roughness={0.46}
           metalness={0.16}
@@ -960,7 +960,7 @@ function NetworkGlobe({
             index % 17 === 0
               ? WHITE
               : index % 9 === 0
-                ? GOLD
+                ? VIOLET_ACCENT
                 : index % 5 === 0
                   ? MINT
                   : CYAN
@@ -1010,7 +1010,7 @@ function NetworkGlobe({
         </mesh>
       ))}
 
-      <TwinklingPoints points={sparklePoints} color="#b9d8ff" />
+      <TwinklingPoints points={sparklePoints} color="#B19564" />
 
     </group>
   );
@@ -1282,31 +1282,31 @@ function HeroScene() {
 
   return (
     <>
-      <ambientLight intensity={0.34} color="#8cb5f3" />
+      <ambientLight intensity={0.34} color="#B19564" />
       <directionalLight
         position={[3.8, 4.4, 4.2]}
         intensity={3.05}
-        color="#d1e4ff"
+        color="#F1E3C8"
       />
       <directionalLight
         position={[-3.6, 1.1, -3.8]}
         intensity={0.95}
-        color="#518cff"
+        color="#757992"
       />
       <pointLight
         position={[1.8, 0.1, 3.2]}
         intensity={2.6}
-        color="#4b8fff"
+        color="#EE8B1A"
       />
       <pointLight
         position={[-2.2, 1.2, 2.2]}
         intensity={0.65}
-        color="#245ed1"
+        color="#B19564"
       />
       <pointLight
         position={[3.2, 1.3, -1.8]}
         intensity={0.45}
-        color="#0b2b77"
+        color="#A41917"
       />
 
       <ParallaxLayer
@@ -1344,7 +1344,7 @@ function HeroScene() {
           scale={[8.8, 5.2, 3.9]}
           size={1.2}
           speed={0.18}
-          color="#bae6fd"
+          color="#B19564"
           opacity={0.72}
         />
         <DataFilaments />

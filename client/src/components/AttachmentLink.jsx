@@ -11,21 +11,19 @@ function AttachmentLink({
   showImage = false,
   imageClassName = "max-h-40 max-w-full rounded object-contain",
 }) {
-  const [href, setHref] = useState("");
-  const [loadError, setLoadError] = useState(false);
+  const [privateMedia, setPrivateMedia] = useState({ url: "", href: "", error: false });
+  const href = isPrivateMedia
+    ? privateMedia.url === attachment?.url ? privateMedia.href : ""
+    : attachment?.url || "";
+  const loadError = isPrivateMedia && privateMedia.url === attachment?.url && privateMedia.error;
   const [previewOpen, setPreviewOpen] = useState(false);
   const isPrivateMedia = attachment?.url?.startsWith("/api/uploads/");
   const isImage = attachment?.contentType?.startsWith("image/") ||
     /\.(png|jpe?g|gif|webp|bmp)$/i.test(attachment?.name || attachment?.url || "");
 
   useEffect(() => {
-    setHref("");
-    setLoadError(false);
     if (!attachment?.url) return undefined;
-    if (!isPrivateMedia) {
-      setHref(attachment.url);
-      return undefined;
-    }
+    if (!isPrivateMedia) return undefined;
 
     let active = true;
     let objectUrl = "";
@@ -35,10 +33,10 @@ function AttachmentLink({
       headers: token ? { Authorization: `Bearer ${token}` } : {},
     }).then((response) => {
       objectUrl = URL.createObjectURL(response.data);
-      if (active) setHref(objectUrl);
+      if (active) setPrivateMedia({ url: attachment.url, href: objectUrl, error: false });
       else URL.revokeObjectURL(objectUrl);
     }).catch(() => {
-      if (active) setLoadError(true);
+      if (active) setPrivateMedia({ url: attachment.url, href: "", error: true });
     });
 
     return () => {

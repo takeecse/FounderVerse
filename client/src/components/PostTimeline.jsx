@@ -42,8 +42,9 @@ function PostTimeline({ type, id, composer = null }) {
   }, [id, type]);
 
   useEffect(() => {
-    loadPosts();
-    return () => { requestSequence.current += 1; };
+    let active = true;
+    queueMicrotask(() => { if (active) loadPosts(); });
+    return () => { active = false; requestSequence.current += 1; };
   }, [loadPosts]);
 
   const handlePostCreated = (post) => {

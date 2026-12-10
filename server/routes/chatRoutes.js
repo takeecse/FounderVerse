@@ -5,7 +5,11 @@ const {
   sendMessage,
   getConversation,
   getConversations,
+  clearConversation,
   markConversationRead,
+  reactToMessage,
+  deleteMessage,
+  forwardMessage,
 } = require("../controllers/chatController");
 
 const {
@@ -23,6 +27,17 @@ router.get(
   protect,
   getConversations
 );
+
+router.delete("/:userId/clear", protect, clearConversation);
+
+router.put(
+  "/message/:messageId/reaction",
+  protect,
+  reactToMessage
+);
+
+router.delete("/message/:messageId", protect, deleteMessage);
+router.post("/forward", protect, forwardMessage);
 
 router.put(
   "/:userId/read",

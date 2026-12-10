@@ -23,8 +23,12 @@ function ImagePreview({ file, onRemove }) {
 
   useEffect(() => {
     const preview = URL.createObjectURL(file);
-    setUrl(preview);
-    return () => URL.revokeObjectURL(preview);
+    let active = true;
+    queueMicrotask(() => { if (active) setUrl(preview); });
+    return () => {
+      active = false;
+      URL.revokeObjectURL(preview);
+    };
   }, [file]);
 
   return (
