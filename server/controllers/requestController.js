@@ -105,12 +105,13 @@ const sendRequest = async (req, res) => {
             requestScope(receiverId, req.user.id, null),
           ],
         };
+    const blockingStatuses = startup ? ["pending"] : activeRequestStatuses;
 
     const existingRequest =
       await Request.findOne({
         ...duplicateRequestQuery,
         status: {
-          $in: activeRequestStatuses,
+          $in: blockingStatuses,
         },
       });
 
@@ -288,13 +289,15 @@ const getRequestStatus = async (req, res) => {
             requestScope(receiverId, req.user.id, null),
           ],
         };
+        
+    const blockingStatuses = startup ? ["pending"] : activeRequestStatuses;
 
     const [currentUser, request] = await Promise.all([
       User.findById(req.user.id).select("connections"),
       Request.findOne({
         ...requestQuery,
         status: {
-          $in: activeRequestStatuses,
+          $in: blockingStatuses,
         },
       })
         .sort({ createdAt: -1 })

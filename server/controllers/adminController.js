@@ -6,6 +6,10 @@ const {
   createNotification,
 } = require("./notificationController");
 const {
+  closePendingStartupVerifications,
+} = require("./startupController");
+
+const {
   USER_ROLES,
   VERIFIABLE_ROLES,
   getPrimaryRole,
@@ -16,6 +20,13 @@ const {
 const cleanText = (value, maxLength = 1200) =>
   typeof value === "string" ? value.trim().slice(0, maxLength) : "";
 
+const notifySafely = async (req, payload) => {
+  try {
+    await createNotification(req, payload);
+  } catch (error) {
+    console.error("Could not send notification:", error.message);
+  }
+};
 const getOverview = async (req, res) => {
   try {
     const [
@@ -487,7 +498,7 @@ const moderateStartup = async (req, res) => {
     await startup.save();
 
     if (moderationStatus === "banned") {
-      await createNotification(req, {
+      await notifySafely(req, {
         user: startup.founder,
         title: "Startup temporarily banned",
         message: `${startup.title} was temporarily banned after a moderation review. ${startup.banMessage}${verificationWasRemoved ? " Its verified badge was also removed." : verificationWasPending ? " Its pending verification request was closed." : ""}`,
@@ -507,7 +518,8 @@ const deleteAdminStartup = async (req, res) => {
     if (!startup) return res.status(404).json({ message: "Startup not found" });
 
     await Startup.deleteOne({ _id: startup._id });
-    await createNotification(req, {
+    await closePendingStartupVerifications([startup._id]);
+    await notifySafely(req, {
       user: startup.founder,
       title: "Startup permanently removed",
       message: `${startup.title} was permanently removed from FounderVerse by the moderation team.`,
@@ -559,7 +571,7 @@ const reviewStartupAppeal = async (req, res) => {
     }
 
     await startup.save();
-    await createNotification(req, {
+    await notifySafely(req, {
       user: startup.founder,
       title: status === "accepted" ? "Startup appeal approved" : "Startup appeal reviewed",
       message: status === "accepted"
